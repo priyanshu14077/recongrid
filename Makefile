@@ -9,7 +9,7 @@ AMOUNT_COL ?= total_open_amount
 GEN_ARGS   ?=
 FORCE      ?=
 
-.PHONY: help doctor env-check up down data raw seed logs psql counts status tunnel check
+.PHONY: help doctor env-check up down data raw seed logs psql counts status score tunnel check
 
 help:
 	@echo "make doctor   check prerequisites"
@@ -19,6 +19,7 @@ help:
 	@echo "make seed     load ledger.csv + bank.csv into Postgres and publish jobs"
 	@echo "make counts   DB row counts vs CSV row counts"
 	@echo "make status   reconciliation progress (bank lines by status, groups by rule)"
+	@echo "make score    precision/recall vs ground truth (scorer container)"
 	@echo "make psql     open psql (or run one query: make psql Q='select 1')"
 	@echo "make logs     follow service logs"
 	@echo "make tunnel   expose the gateway through a Cloudflare quick tunnel"
@@ -71,6 +72,9 @@ counts:
 status:
 	@$(MAKE) --no-print-directory psql Q="SELECT status, count(*) FROM bank_lines GROUP BY 1 ORDER BY 1"
 	@$(MAKE) --no-print-directory psql Q="SELECT layer, rule, state, count(*) FROM match_groups GROUP BY 1,2,3 ORDER BY 1,2"
+
+score: env-check
+	@$(COMPOSE) run --rm --build scorer
 
 tunnel:
 	cloudflared tunnel --url http://localhost:8080
