@@ -3,6 +3,7 @@
 use std::fmt;
 use std::str::FromStr;
 
+use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
@@ -91,6 +92,26 @@ impl fmt::Display for Money {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{} {}", self.amount, self.currency)
     }
+}
+
+/// One invoice the company expects to be paid.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LedgerEntry {
+    pub doc_id: String,
+    pub customer_id: String,
+    pub customer_name: String,
+    pub money: Money,
+    pub posting_date: NaiveDate,
+    pub due_date: NaiveDate,
+}
+
+/// One line from the bank statement.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BankLine {
+    pub bank_ref: String,
+    pub value_date: NaiveDate,
+    pub narration: String,
+    pub money: Money,
 }
 
 #[cfg(test)]
