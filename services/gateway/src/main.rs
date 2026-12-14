@@ -1,4 +1,8 @@
-//! gateway: HTTP API. For now: /healthz and /api/stats (row counts).
+//! gateway: HTTP API.
+//! - `/healthz`
+//! - `/api/stats`: row counts, bank lines by status, groups by layer, Layer 3 usage
+
+use std::collections::BTreeMap;
 
 use anyhow::{Context, Result};
 use axum::extract::State;
@@ -16,6 +20,21 @@ struct Stats {
     bank_lines: i64,
     bank_lines_unmatched: i64,
     match_groups: i64,
+    bank_lines_by_status: BTreeMap<String, i64>,
+    /// "layer N <state>" -> count, e.g. "layer 1 auto", "layer 3 suggested".
+    match_groups_by_layer: BTreeMap<String, i64>,
+    llm: LlmUsage,
+}
+
+#[derive(Serialize)]
+struct LlmUsage {
+    calls: i64,
+    input_tokens: i64,
+    output_tokens: i64,
+}
+
+fn internal(e: sqlx::Error) -> (StatusCode, String) {
+    (StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
 }
 
 #[tokio::main]
@@ -62,11 +81,37 @@ async fn stats(State(pool): State<PgPool>) -> Result<Json<Stats>, (StatusCode, S
     )
     .fetch_one(&pool)
     .await
-    .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    .map_err(internal)?;
+    let by_status: Vec<(String, i64)> =
+        sqlx::query_as("SELECT status, count(*) FROM bank_lines GROUP BY 1")
+            .fetch_all(&pool)
+            .await
+            .map_err(internal)?;
+    let by_layer: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT 'layer ' || layer || ' ' || state, count(*) FROM match_groups GROUP BY 1",
+    )
+    .fetch_all(&pool)
+    .await
+    .map_err(internal)?;
+    let llm: (i64, i64, i64) = sqlx::query_as(
+        "SELECT count(*), COALESCE(sum(input_tokens), 0)::bigint,
+                COALESCE(sum(output_tokens), 0)::bigint
+         FROM llm_calls",
+    )
+    .fetch_one(&pool)
+    .await
+    .map_err(internal)?;
     Ok(Json(Stats {
         ledger_entries: row.0,
         bank_lines: row.1,
         bank_lines_unmatched: row.2,
         match_groups: row.3,
+        bank_lines_by_status: by_status.into_iter().collect(),
+        match_groups_by_layer: by_layer.into_iter().collect(),
+        llm: LlmUsage {
+            calls: llm.0,
+            input_tokens: llm.1,
+            output_tokens: llm.2,
+        },
     }))
 }
