@@ -122,6 +122,11 @@ pub mod jobs {
     pub const SUBJECT: &str = "recon.jobs";
     pub const CONSUMER: &str = "workers";
 
+    /// Layer 3 queue: lines Layers 1-2 left in `needs_agent`.
+    pub const AGENT_STREAM: &str = "RECON_AGENT";
+    pub const AGENT_SUBJECT: &str = "recon.agent";
+    pub const AGENT_CONSUMER: &str = "agents";
+
     /// One job = one bank line to reconcile.
     #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
     pub struct Job {
@@ -136,6 +141,16 @@ pub mod jobs {
         pub fn for_bank_line(bank_line_id: i64, bank_ref: &str) -> Self {
             Job {
                 job_id: format!("recon.job.bank.{bank_ref}"),
+                bank_line_id,
+                bank_ref: bank_ref.to_owned(),
+            }
+        }
+
+        /// The Layer 3 job for the same line; its id is distinct from the
+        /// Layer 1-2 job so each layer writes at most one group per line.
+        pub fn for_agent(bank_line_id: i64, bank_ref: &str) -> Self {
+            Job {
+                job_id: format!("recon.agent.bank.{bank_ref}"),
                 bank_line_id,
                 bank_ref: bank_ref.to_owned(),
             }
@@ -197,6 +212,9 @@ mod tests {
         assert_eq!(a, jobs::Job::for_bank_line(1, "BNK-000001"));
         assert_ne!(a.job_id, jobs::Job::for_bank_line(2, "BNK-000002").job_id);
         assert_eq!(a.job_id, "recon.job.bank.BNK-000001");
+        let agent = jobs::Job::for_agent(1, "BNK-000001");
+        assert_eq!(agent.job_id, "recon.agent.bank.BNK-000001");
+        assert_ne!(agent.job_id, a.job_id);
     }
 
     #[test]
