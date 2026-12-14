@@ -68,6 +68,57 @@ services:
       - pip install -q "pandas==2.*" && exec python -I tools/gen_bank.py "$$@"
       - gen_bank
 
+  ingest:
+    <<: *app
+    build:
+      context: .
+      args:
+        SERVICE: ingest
+    image: recongrid-ingest
+    profiles: ["jobs"]
+    environment:
+      <<: *app-env
+      DATA_DIR: /data
+    # Mount only the two input files. ingest can't see data/ground_truth.csv
+    # (CLAUDE.md rule 2).
+    volumes:
+      - type: bind
+        source: ./data/ledger.csv
+        target: /data/ledger.csv
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./data/bank.csv
+        target: /data/bank.csv
+        read_only: true
+        bind:
+          create_host_path: false
+
+  worker:
+    <<: *app
+    build:
+      context: .
+      args:
+        SERVICE: worker
+    image: recongrid-worker
+    environment: *app-env
+    deploy:
+      replicas: 2
+    restart: unless-stopped
+
+  gateway:
+    <<: *app
+    build:
+      context: .
+      args:
+        SERVICE: gateway
+    image: recongrid-gateway
+    environment: *app-env
+    ports:
+      - "127.0.0.1:8080:8080"
+    restart: unless-stopped
+
 volumes:
   pgdata:
   natsdata:
