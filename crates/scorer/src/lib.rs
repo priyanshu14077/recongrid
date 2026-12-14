@@ -1,0 +1,153 @@
+//! Compare what the engine decided with the generator's ground truth.
+//! Pure scoring logic; `main.rs` does the IO.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+/// One row of the ground truth file.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct Truth {
+    pub bank_ref: String,
+    /// `;`-separated invoice ids; empty for unrelated lines.
+    pub doc_ids: String,
+    pub case_type: String,
+}
+
+impl Truth {
+    pub fn docs(&self) -> BTreeSet<String> {
+        self.doc_ids
+            .split(';')
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect()
+    }
+}
+
+/// The engine's current answer for one bank line (from Postgres).
+#[derive(Debug, Clone)]
+pub struct Predicted {
+    pub layer: i16,
+    /// `auto`, `suggested`, `accepted`.
+    pub state: String,
+    pub docs: BTreeSet<String>,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Row {
+    pub lines: usize,
+    pub auto_ok: usize,
+    pub auto_wrong: usize,
+    pub suggested_ok: usize,
+    pub suggested_wrong: usize,
+    /// No proposal: left for Layer 3 / a human.
+    pub open: usize,
+}
+
+impl Row {
+    pub fn add(&mut self, other: &Row) {
+        self.lines += other.lines;
+        self.auto_ok += other.auto_ok;
+        self.auto_wrong += other.auto_wrong;
+        self.suggested_ok += other.suggested_ok;
+        self.suggested_wrong += other.suggested_wrong;
+        self.open += other.open;
+    }
+    pub fn proposed(&self) -> usize {
+        self.auto_ok + self.auto_wrong + self.suggested_ok + self.suggested_wrong
+    }
+    pub fn correct(&self) -> usize {
+        self.auto_ok + self.suggested_ok
+    }
+}
+
+/// Score per ground-truth case type. For `unrelated` lines (no invoices) the
+/// right answer is "no proposal": it counts as `open`, and any proposal is wrong.
+pub fn score(truth: &[Truth], predicted: &BTreeMap<String, Predicted>) -> BTreeMap<String, Row> {
+    let mut out: BTreeMap<String, Row> = BTreeMap::new();
+    for t in truth {
+        let row = out.entry(t.case_type.clone()).or_default();
+        row.lines += 1;
+        let Some(p) = predicted.get(&t.bank_ref) else {
+            row.open += 1;
+            continue;
+        };
+        let ok = !t.docs().is_empty() && p.docs == t.docs();
+        match (p.state.as_str(), ok) {
+            ("auto", true) => row.auto_ok += 1,
+            ("auto", false) => row.auto_wrong += 1,
+            (_, true) => row.suggested_ok += 1,
+            (_, false) => row.suggested_wrong += 1,
+        }
+    }
+    out
+}
+
+pub fn pct(n: usize, d: usize) -> String {
+    if d == 0 {
+        "-".into()
+    } else {
+        format!("{:.1}%", 100.0 * n as f64 / d as f64)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn t(bank: &str, docs: &str, case: &str) -> Truth {
+        Truth {
+            bank_ref: bank.into(),
+            doc_ids: docs.into(),
+            case_type: case.into(),
+        }
+    }
+    fn p(state: &str, docs: &[&str]) -> Predicted {
+        Predicted {
+            layer: 1,
+            state: state.into(),
+            docs: docs.iter().map(|s| s.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn counts_correct_wrong_and_open() {
+        let truth = [
+            t("B1", "D1", "exact"),
+            t("B2", "D2", "exact"),
+            t("B3", "D3;D4", "multi_invoice"),
+            t("B4", "", "unrelated"),
+            t("B5", "D5", "exact"),
+        ];
+        let pred = BTreeMap::from([
+            ("B1".to_string(), p("auto", &["D1"])),
+            ("B2".to_string(), p("auto", &["D9"])),
+            ("B3".to_string(), p("suggested", &["D4", "D3"])),
+        ]);
+        let s = score(&truth, &pred);
+        assert_eq!(
+            s["exact"],
+            Row {
+                lines: 3,
+                auto_ok: 1,
+                auto_wrong: 1,
+                open: 1,
+                ..Row::default()
+            }
+        );
+        assert_eq!(s["multi_invoice"].suggested_ok, 1);
+        assert_eq!(s["unrelated"].open, 1);
+    }
+
+    #[test]
+    fn a_proposal_on_an_unrelated_line_is_wrong() {
+        let truth = [t("B4", "", "unrelated")];
+        let pred = BTreeMap::from([("B4".to_string(), p("suggested", &["D1"]))]);
+        assert_eq!(score(&truth, &pred)["unrelated"].suggested_wrong, 1);
+    }
+
+    #[test]
+    fn partial_doc_set_is_wrong() {
+        let truth = [t("B3", "D3;D4", "multi_invoice")];
+        let pred = BTreeMap::from([("B3".to_string(), p("suggested", &["D3"]))]);
+        assert_eq!(score(&truth, &pred)["multi_invoice"].suggested_wrong, 1);
+    }
+}
