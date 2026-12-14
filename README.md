@@ -60,7 +60,7 @@ flowchart LR
 | `crates/agent/prompts/` | Investigator system prompt, plus dataset notes appended after it |
 | `crates/scorer` | Precision/recall per case type; the only code that reads the ground truth |
 | `services/worker` | Consumes `recon.jobs` (Layers 1-2) and `recon.agent` (Layer 3) |
-| `services/gateway` | HTTP API: `/healthz`, `/api/stats` |
+| `services/gateway` | HTTP API: `/healthz`, `/api/stats`, `/api/suggestions?layer=3&limit=50` (review queue, lowest confidence first) |
 | `tools/gen_bank.py` | Test-data generator |
 | `migrations/` | sqlx migrations, applied automatically on startup |
 
