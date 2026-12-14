@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "services/ingest", "services/worker", "services/gateway"]
+members = ["crates/core", "crates/matcher", "crates/agent", "crates/scorer", "services/ingest", "services/worker", "services/gateway"]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,14 +10,18 @@ license = "MIT"
 
 [workspace.dependencies]
 recon-core = { path = "crates/core" }
+matcher = { path = "crates/matcher" }
+agent = { path = "crates/agent" }
 anyhow = "1"
 async-nats = "0.53"
 axum = "0.8"
 chrono = { version = "0.4", default-features = false, features = ["std", "clock", "serde"] }
 csv = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 rust_decimal = { version = "1", features = ["serde-str"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+strsim = "0.11"
 sqlx = { version = "0.9", default-features = false, features = ["postgres", "runtime-tokio", "macros", "migrate", "rust_decimal", "chrono"] }
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal"] }

@@ -9,15 +9,20 @@ AMOUNT_COL ?= total_open_amount
 GEN_ARGS   ?=
 FORCE      ?=
 
-.PHONY: help doctor env-check up down data raw seed logs psql counts tunnel check
+.PHONY: help doctor env-check up down data raw seed logs psql counts kaggle-check status score agent cost tunnel check
 
 help:
 	@echo "make doctor   check prerequisites"
 	@echo "make up       start postgres, nats, worker x2, gateway"
+	@echo "make kaggle-check  verify Kaggle CLI login by listing the dataset's files"
 	@echo "make raw      download the Kaggle invoices into data/raw/ (KAGGLE_DATASET=$(KAGGLE_DATASET))"
 	@echo "make data     generate data/{ledger,bank,ground_truth}.csv from INPUT (FORCE=1 to overwrite)"
 	@echo "make seed     load ledger.csv + bank.csv into Postgres and publish jobs"
 	@echo "make counts   DB row counts vs CSV row counts"
+	@echo "make status   reconciliation progress (bank lines by status, groups by rule)"
+	@echo "make score    precision/recall vs ground truth (scorer container)"
+	@echo "make agent    queue Layer 3 jobs for every needs_agent line (needs an API key in .env)"
+	@echo "make cost     Layer 3 API calls and tokens so far"
 	@echo "make psql     open psql (or run one query: make psql Q='select 1')"
 	@echo "make logs     follow service logs"
 	@echo "make tunnel   expose the gateway through a Cloudflare quick tunnel"
@@ -38,7 +43,12 @@ up: env-check
 down:
 	$(COMPOSE) down
 
-raw:
+kaggle-check:
+	@command -v kaggle >/dev/null || { echo "kaggle CLI missing: pipx install kaggle (see README > Data source)"; exit 1; }
+	@kaggle --version
+	@kaggle datasets files "$(KAGGLE_DATASET)" && echo "Kaggle auth OK: $(KAGGLE_DATASET) is reachable"
+
+raw: kaggle-check
 	@command -v kaggle >/dev/null || { echo "kaggle CLI missing: pipx install kaggle (see README > Data source)"; exit 1; }
 	mkdir -p data/raw
 	kaggle datasets download -d "$(KAGGLE_DATASET)" -p data/raw --unzip
@@ -66,6 +76,20 @@ endif
 counts:
 	@$(MAKE) --no-print-directory psql Q="SELECT 'ledger_entries' AS table, count(*) AS db_rows FROM ledger_entries UNION ALL SELECT 'bank_lines', count(*) FROM bank_lines"
 	@echo "CSV data rows:  ledger.csv=$$(($$(wc -l < data/ledger.csv) - 1))  bank.csv=$$(($$(wc -l < data/bank.csv) - 1))"
+
+status:
+	@$(MAKE) --no-print-directory psql Q="SELECT status, count(*) FROM bank_lines GROUP BY 1 ORDER BY 1"
+	@$(MAKE) --no-print-directory psql Q="SELECT layer, rule, state, count(*) FROM match_groups GROUP BY 1,2,3 ORDER BY 1,2"
+
+score: env-check
+	@$(COMPOSE) run --rm --build scorer
+
+agent: env-check
+	@$(COMPOSE) run --rm --build worker enqueue-agent
+
+cost:
+	@$(MAKE) --no-print-directory psql Q="SELECT model, count(*) AS calls, sum(input_tokens) AS input_tokens, sum(output_tokens) AS output_tokens, round(avg(latency_ms)) AS avg_ms, count(DISTINCT bank_ref) AS lines FROM llm_calls GROUP BY 1"
+	@$(MAKE) --no-print-directory psql Q="SELECT action, count(*) FROM audit_log WHERE action LIKE 'agent_%' GROUP BY 1 ORDER BY 1"
 
 tunnel:
 	cloudflared tunnel --url http://localhost:8080

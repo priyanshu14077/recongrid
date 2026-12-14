@@ -46,10 +46,15 @@ if command -v python3 >/dev/null 2>&1; then ok python3 "$(python3 --version | fi
 
 if command -v kaggle >/dev/null 2>&1; then
   ok kaggle "$(kaggle --version 2>/dev/null | first_version)"
-  # Existence check only; credential files are never read.
-  if [ ! -f "${KAGGLE_CONFIG_DIR:-$HOME/.kaggle}/kaggle.json" ] && [ ! -f "$HOME/.config/kaggle/kaggle.json" ] \
+  # Existence check only; credential files are never read. Any of: the API
+  # token (env var or ~/.kaggle/access_token, from `kaggle auth login` or the
+  # settings page) or the legacy kaggle.json / KAGGLE_USERNAME+KAGGLE_KEY.
+  if [ ! -f "$HOME/.kaggle/access_token" ] \
+     && [ ! -f "${KAGGLE_CONFIG_DIR:-$HOME/.kaggle}/kaggle.json" ] && [ ! -f "$HOME/.config/kaggle/kaggle.json" ] \
      && [ -z "${KAGGLE_USERNAME:-}" ] && [ -z "${KAGGLE_API_TOKEN:-}" ]; then
-    warn "" "no Kaggle credentials found; see https://www.kaggle.com/docs/api#authentication"
+    warn "" "no Kaggle credentials found: run 'kaggle auth login' (see README > Data source)"
+  else
+    echo "      verify them with: make kaggle-check"
   fi
 else
   bad kaggle "missing: pipx install kaggle   (or: python3 -m pip install --user kaggle)"

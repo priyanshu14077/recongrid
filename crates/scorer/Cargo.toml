@@ -1,0 +1,15 @@
+[package]
+name = "scorer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# The ONLY crate allowed to read the ground truth file (CLAUDE.md rule 2).
+
+[dependencies]
+anyhow.workspace = true
+csv.workspace = true
+serde.workspace = true
+sqlx.workspace = true
+tokio.workspace = true

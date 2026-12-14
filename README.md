@@ -40,8 +40,9 @@ flowchart LR
     N --> W1[worker]
     N --> W2[worker]
     W1 & W2 -- L1 exact / L2 fuzzy --> PG
-    W1 & W2 -. L3 leftovers .-> C{{Claude API}}
-    C -. MatchProposal: suggested .-> W1 & W2
+    W1 & W2 -- needs_agent<br/>recon.agent --> N
+    W1 & W2 -. L3 tool-use loop .-> C{{Claude API}}
+    C -. proposal, checked, stored as suggested .-> PG
 
     PG --> GW[gateway :8080<br/>API + status page]
     GW --> CF[cloudflared tunnel]
@@ -54,9 +55,12 @@ flowchart LR
 |---|---|
 | `crates/core` | Domain types (`Money`, `LedgerEntry`, `BankLine`, …) |
 | `services/ingest` | CSV → Postgres upsert, then publishes jobs to NATS |
-| `services/worker` | Job consumer (matching arrives in a later step) |
-| `services/gateway` | HTTP API: `/healthz`, `/api/stats` |
-| `crates/agent/prompts/investigator.md` | System prompt for the Layer 3 Claude investigator |
+| `crates/matcher` | Layer 1 (exact) and Layer 2 (fuzzy name, bank fee, subset-sum) rules; pure functions |
+| `crates/agent` | Layer 3: Claude tool-use loop, its three tools, and the proposal checker |
+| `crates/agent/prompts/` | Investigator system prompt, plus dataset notes appended after it |
+| `crates/scorer` | Precision/recall per case type; the only code that reads the ground truth |
+| `services/worker` | Consumes `recon.jobs` (Layers 1-2) and `recon.agent` (Layer 3) |
+| `services/gateway` | HTTP API: `/healthz`, `/api/stats`, `/api/suggestions?layer=3&limit=50` (review queue, lowest confidence first) |
 | `tools/gen_bank.py` | Test-data generator |
 | `migrations/` | sqlx migrations, applied automatically on startup |
 
@@ -71,7 +75,35 @@ make raw                          # download the invoice dataset into data/raw/ 
 make data                         # generate ledger/bank/ground_truth CSVs
 make seed                         # load CSVs into Postgres, publish jobs
 make counts                       # DB row counts next to CSV row counts
+make status                       # bank lines by status, match groups by rule
+make score                        # precision/recall per case type vs ground truth
 ```
+
+### Layer 3 (Claude)
+
+Lines that Layers 1-2 can't settle go to `needs_agent` and get a job on
+`recon.agent`. Workers run the agent only when `ANTHROPIC_API_KEY` is set in
+`.env` (model: `ANTHROPIC_MODEL`, default `claude-haiku-5-5`). Until then the
+jobs wait in the stream.
+
+```sh
+# after adding the API key to .env:
+make up                           # restart workers with the key
+make agent                        # queue jobs for lines already in needs_agent
+make cost                         # API calls, tokens, agent outcomes
+make score                        # now includes Layer 3 and its cost
+```
+
+The agent never auto-posts. Each answer is checked before it is stored:
+- every invoice id must have come back from one of its tool calls;
+- the invoices must balance the bank amount, or the gap must be tagged
+  `bank_fee` (at most 25.00) or `partial_payment`.
+
+An answer that fails these checks goes back to the model with the reason, at
+most twice. Valid answers become `suggested` Layer 3 groups. A `no_match`
+answer is a group with only the bank line in it. Every API call is logged to
+`llm_calls`; each outcome (`agent_suggested`, `agent_failed`, `agent_conflict`)
+goes to `audit_log` with its tool calls and token counts.
 
 ## Data source
 
@@ -80,15 +112,19 @@ The ledger comes from the **Payment Date Dataset** on Kaggle
 one file, `dataset.csv` (~7 MB, 50,000 B2B invoices, HighRadius format). Its columns
 include `business_code`, `cust_number`, `name_customer`, `clear_date`, `doc_id`,
 `posting_date`, `due_in_date`, `invoice_currency` (USD/CAD) and `total_open_amount`.
-About 4,800 rows have no `clear_date` (still open).
+Exactly 10,000 rows have no `clear_date` (`isOpen=1`, still unpaid), and 1,161 rows
+are exact duplicates that the generator skips.
 
 One-time setup:
 
 1. Install the CLI: `pipx install kaggle` (or `python3 -m pip install --user kaggle`).
-2. Create an API token at <https://www.kaggle.com/settings> → *API* → *Create New Token*.
-   Save the downloaded `kaggle.json` to `~/.kaggle/kaggle.json` and run
-   `chmod 600 ~/.kaggle/kaggle.json`.
+   Logging in with an API token needs version 1.8 or later; `kaggle auth login` needs 2.1.1 or later.
+2. Log in with `kaggle auth login` (browser flow). Alternatively, generate an API token at
+   <https://www.kaggle.com/settings/api> and save it to `~/.kaggle/access_token`
+   (`chmod 600`), or export it as `KAGGLE_API_TOKEN`. A legacy `~/.kaggle/kaggle.json`
+   also works.
 3. Open the dataset page once while logged in (some datasets need you to accept terms).
+4. Check the login with `make kaggle-check`, which lists the dataset's files.
 
 Then `make raw` runs
 `kaggle datasets download -d rajattomar132/payment-date-dataset -p data/raw --unzip`,
