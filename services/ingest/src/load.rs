@@ -100,3 +100,54 @@ pub fn parse_bank<R: Read>(rdr: R) -> Result<Vec<BankLine>> {
     }
     Ok(out)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LEDGER: &str = "doc_id,customer_id,customer_name,amount,currency,posting_date,due_date
+D1,C1,Acme Pvt Ltd,1000.00,USD,2020-01-02,2020-02-01
+D2,C2,Globex Corp,50.5,CAD,2020-01-03,2020-02-02
+";
+
+    #[test]
+    fn parses_ledger_rows() {
+        let rows = parse_ledger(LEDGER.as_bytes()).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[1].money.amount.to_string(), "50.50");
+        assert_eq!(rows[1].money.currency.as_str(), "CAD");
+    }
+
+    #[test]
+    fn rejects_duplicate_doc_id() {
+        let csv = format!("{LEDGER}D1,C9,Dup,1.00,USD,2020-01-01,2020-01-01\n");
+        let err = parse_ledger(csv.as_bytes()).unwrap_err().to_string();
+        assert!(err.contains("line 4") && err.contains("duplicate"), "{err}");
+    }
+
+    #[test]
+    fn rejects_sub_cent_amount_with_line_number() {
+        let csv = "doc_id,customer_id,customer_name,amount,currency,posting_date,due_date
+D1,C1,Acme,10.001,USD,2020-01-02,2020-02-01
+";
+        let err = format!("{:#}", parse_ledger(csv.as_bytes()).unwrap_err());
+        assert!(
+            err.contains("line 2") && err.contains("decimal places"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn parses_bank_rows_and_rejects_bad_date() {
+        let ok = "bank_ref,value_date,narration,amount,currency
+B1,2020-02-03,NEFT/ACME PVT LT,995.00,USD
+";
+        let rows = parse_bank(ok.as_bytes()).unwrap();
+        assert_eq!(rows[0].narration, "NEFT/ACME PVT LT");
+
+        let bad = "bank_ref,value_date,narration,amount,currency
+B1,03/02/2020,X,1.00,USD
+";
+        assert!(parse_bank(bad.as_bytes()).is_err());
+    }
+}

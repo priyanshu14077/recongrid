@@ -212,3 +212,20 @@ async fn publish_unmatched(pool: &PgPool, nats_url: &str) -> Result<(usize, usiz
     }
     Ok((rows.len() - duplicates, duplicates))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn job_id_is_stable_for_the_same_line() {
+        assert_eq!(job_id("BNK-000042"), job_id("BNK-000042"));
+        assert_ne!(job_id("BNK-000042"), job_id("BNK-000043"));
+    }
+
+    #[test]
+    fn split_counts_separates_inserts_from_updates() {
+        assert_eq!(split_counts(&[true, false, true]), (2, 1));
+        assert_eq!(split_counts(&[]), (0, 0));
+    }
+}
