@@ -69,6 +69,7 @@ class Invoice:
     currency: str
     posting_date: date
     due_date: date
+    clear_date: date | None = None  # when the customer actually paid; None = still open
 
 
 @dataclass
@@ -126,6 +127,8 @@ def load_invoices(args: argparse.Namespace) -> list[Invoice]:
     }
     if args.currency_col:
         cols["currency"] = args.currency_col
+    if args.clear_date_col:
+        cols["clear_date"] = args.clear_date_col
     missing = [c for c in cols.values() if c not in df.columns]
     if missing:
         sys.exit(
@@ -149,7 +152,8 @@ def load_invoices(args: argparse.Namespace) -> list[Invoice]:
         if doc_id in invoices:  # keep the first occurrence of a duplicated doc id
             skipped += 1
             continue
-        invoices[doc_id] = Invoice(doc_id, cust, name, amount, currency, posting, max(due, posting))
+        clear = to_date(row[cols["clear_date"]]) if "clear_date" in cols else None
+        invoices[doc_id] = Invoice(doc_id, cust, name, amount, currency, posting, max(due, posting), clear)
     print(f"read {len(df)} rows, {len(invoices)} usable invoices, {skipped} skipped", file=sys.stderr)
     return sorted(invoices.values(), key=lambda i: i.doc_id)
 
@@ -195,16 +199,34 @@ def narration(inv: Invoice, rng: random.Random, messy: bool) -> str:
 
 
 def pay_date(inv: Invoice, rng: random.Random) -> date:
+    """Bank value date: the real clearing date plus 0-5 days of bank lag.
+    Without a clearing date (no such column), fall back to the due date +/- noise."""
+    if inv.clear_date is not None:
+        return inv.clear_date + timedelta(days=rng.randint(0, 5))
     return inv.due_date + timedelta(days=rng.randint(-5, 12))
+
+
+def settle_date(inv: Invoice) -> date:
+    return inv.clear_date or inv.due_date
 
 
 # ---------------------------------------------------------------- scenarios
 
 
-def build_bank(invoices: list[Invoice], rng: random.Random) -> list[BankLine]:
-    names = list(SCENARIO_WEIGHTS)
-    weights = list(SCENARIO_WEIGHTS.values())
-    assigned = {inv.doc_id: rng.choices(names, weights)[0] for inv in invoices}
+def build_bank(invoices: list[Invoice], rng: random.Random, use_clear_date: bool) -> list[BankLine]:
+    if use_clear_date:
+        # The dataset says who paid: open invoices (no clear_date) stay unpaid,
+        # paid ones get a payment scenario.
+        paid = {k: v for k, v in SCENARIO_WEIGHTS.items() if k != "unpaid"}
+        names, weights = list(paid), list(paid.values())
+        assigned = {
+            inv.doc_id: (rng.choices(names, weights)[0] if inv.clear_date else "unpaid")
+            for inv in invoices
+        }
+    else:
+        names = list(SCENARIO_WEIGHTS)
+        weights = list(SCENARIO_WEIGHTS.values())
+        assigned = {inv.doc_id: rng.choices(names, weights)[0] for inv in invoices}
 
     lines: list[BankLine] = []
 
@@ -316,6 +338,8 @@ def main() -> None:
     p.add_argument("--posting-date-col", default="posting_date")
     p.add_argument("--due-date-col", default="due_in_date")
     p.add_argument("--currency-col", default="invoice_currency", help="'' to use --default-currency")
+    p.add_argument("--clear-date-col", default="clear_date",
+                   help="payment date column; empty = still open. '' to simulate payments instead")
     p.add_argument("--default-currency", default="USD")
     p.add_argument("--n-invoices", type=int, default=2000, help="invoices to sample (0 = all)")
     p.add_argument("--seed", type=int, default=42)
@@ -336,7 +360,7 @@ def main() -> None:
         invoices = sorted(rng.sample(invoices, args.n_invoices), key=lambda i: i.doc_id)
     if not invoices:
         sys.exit("error: no usable invoices")
-    lines = build_bank(invoices, rng)
+    lines = build_bank(invoices, rng, use_clear_date=bool(args.clear_date_col))
     validate(invoices, lines)
 
     write_csv(targets["ledger"],
