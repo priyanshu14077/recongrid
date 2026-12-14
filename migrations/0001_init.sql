@@ -63,3 +63,23 @@ CREATE TABLE match_links (
 
 CREATE INDEX match_links_ref_idx ON match_links (side, ref_id);
 
+CREATE TABLE llm_calls (
+    id            BIGSERIAL   PRIMARY KEY,
+    group_id      UUID        NULL REFERENCES match_groups(id) ON DELETE SET NULL,
+    model         TEXT        NOT NULL,
+    input_tokens  INTEGER     NOT NULL CHECK (input_tokens >= 0),
+    output_tokens INTEGER     NOT NULL CHECK (output_tokens >= 0),
+    latency_ms    INTEGER     NOT NULL CHECK (latency_ms >= 0),
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE audit_log (
+    id         BIGSERIAL   PRIMARY KEY,
+    entity     TEXT        NOT NULL,
+    entity_id  TEXT        NOT NULL,
+    action     TEXT        NOT NULL,
+    payload    JSONB       NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX audit_log_entity_idx ON audit_log (entity, entity_id);
