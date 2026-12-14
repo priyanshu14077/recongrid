@@ -95,6 +95,26 @@ services:
         bind:
           create_host_path: false
 
+  # The only service that can see the ground truth (CLAUDE.md rule 2).
+  scorer:
+    <<: *app
+    build:
+      context: .
+      args:
+        SERVICE: scorer
+    image: recongrid-scorer
+    profiles: ["jobs"]
+    environment:
+      <<: *app-env
+      GROUND_TRUTH: /data/truth.csv
+    volumes:
+      - type: bind
+        source: ./data/ground_truth.csv
+        target: /data/truth.csv
+        read_only: true
+        bind:
+          create_host_path: false
+
   worker:
     <<: *app
     build:
