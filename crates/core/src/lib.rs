@@ -92,3 +92,59 @@ impl fmt::Display for Money {
         write!(f, "{} {}", self.amount, self.currency)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_two_decimal_amount() {
+        let m = Money::parse("1234.50", "USD").unwrap();
+        assert_eq!(m.amount, Decimal::new(123450, 2));
+        assert_eq!(m.amount.scale(), 2);
+        assert_eq!(m.currency.as_str(), "USD");
+    }
+
+    #[test]
+    fn whole_and_one_decimal_amounts_are_rescaled_to_cents() {
+        assert_eq!(
+            Money::parse("10", "EUR").unwrap().amount.to_string(),
+            "10.00"
+        );
+        assert_eq!(
+            Money::parse("10.5", "EUR").unwrap().amount.to_string(),
+            "10.50"
+        );
+    }
+
+    #[test]
+    fn trailing_zeros_beyond_cents_are_accepted() {
+        assert_eq!(
+            Money::parse("7.1000", "USD").unwrap().amount.to_string(),
+            "7.10"
+        );
+    }
+
+    #[test]
+    fn rejects_more_than_two_decimals_instead_of_rounding() {
+        assert_eq!(
+            Money::parse("1.005", "USD"),
+            Err(MoneyError::TooPrecise("1.005".into()))
+        );
+    }
+
+    #[test]
+    fn rejects_non_numeric_amount() {
+        assert!(matches!(
+            Money::parse("12,00", "USD"),
+            Err(MoneyError::NotDecimal(_))
+        ));
+    }
+
+    #[test]
+    fn rejects_bad_currency_codes() {
+        for c in ["usd", "US", "USDX", "", "U$D"] {
+            assert!(Money::parse("1.00", c).is_err(), "accepted {c:?}");
+        }
+    }
+}
