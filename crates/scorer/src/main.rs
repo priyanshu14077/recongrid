@@ -1,0 +1,134 @@
+//! scorer: precision/recall per case type vs the ground truth file.
+//! Run with `make score` (needs DATABASE_URL pointing at the local Postgres).
+
+use std::collections::BTreeMap;
+
+use anyhow::{Context, Result};
+use scorer::{pct, score, Predicted, Row, Truth};
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let path = std::env::var("GROUND_TRUTH").unwrap_or_else(|_| "data/ground_truth.csv".into());
+    let truth: Vec<Truth> = csv::Reader::from_path(&path)
+        .with_context(|| format!("opening {path}"))?
+        .deserialize()
+        .collect::<Result<_, _>>()
+        .context("parsing ground truth")?;
+
+    let url = std::env::var("DATABASE_URL").context("DATABASE_URL is not set")?;
+    let pool = sqlx::PgPool::connect(&url)
+        .await
+        .context("connecting to Postgres")?;
+
+    // Current answer per bank line: its newest non-rejected group.
+    let rows: Vec<(String, i16, String, Vec<String>)> = sqlx::query_as(
+        "SELECT DISTINCT ON (b.ref_id) b.ref_id, g.layer, g.state,
+                ARRAY(SELECT l.ref_id FROM match_links l
+                      WHERE l.group_id = g.id AND l.side = 'ledger' ORDER BY l.ref_id)
+         FROM match_links b
+         JOIN match_groups g ON g.id = b.group_id
+         WHERE b.side = 'bank' AND g.state <> 'rejected'
+         ORDER BY b.ref_id, g.created_at DESC",
+    )
+    .fetch_all(&pool)
+    .await?;
+    let predicted: BTreeMap<String, Predicted> = rows
+        .into_iter()
+        .map(|(bank, layer, state, docs)| {
+            (
+                bank,
+                Predicted {
+                    layer,
+                    state,
+                    docs: docs.into_iter().collect(),
+                },
+            )
+        })
+        .collect();
+
+    let (pending,): (i64,) =
+        sqlx::query_as("SELECT count(*) FROM bank_lines WHERE status = 'unmatched'")
+            .fetch_one(&pool)
+            .await?;
+    if pending > 0 {
+        println!("warning: {pending} bank lines not processed yet; scores are partial\n");
+    }
+
+    let by_case = score(&truth, &predicted);
+    println!(
+        "{:<16} {:>6} {:>8} {:>8} {:>8} {:>8} {:>7} {:>10} {:>8}",
+        "case_type",
+        "lines",
+        "auto ok",
+        "auto ✗",
+        "sugg ok",
+        "sugg ✗",
+        "open",
+        "precision",
+        "recall"
+    );
+    let mut total = Row::default();
+    for (case, r) in &by_case {
+        total.add(r);
+        let expected = if case == "unrelated" { 0 } else { r.lines };
+        println!(
+            "{:<16} {:>6} {:>8} {:>8} {:>8} {:>8} {:>7} {:>10} {:>8}",
+            case,
+            r.lines,
+            r.auto_ok,
+            r.auto_wrong,
+            r.suggested_ok,
+            r.suggested_wrong,
+            r.open,
+            pct(r.correct(), r.proposed()),
+            pct(r.correct(), expected)
+        );
+    }
+    let linkable = total.lines - by_case.get("unrelated").map_or(0, |r| r.lines);
+    println!(
+        "{:<16} {:>6} {:>8} {:>8} {:>8} {:>8} {:>7} {:>10} {:>8}",
+        "TOTAL",
+        total.lines,
+        total.auto_ok,
+        total.auto_wrong,
+        total.suggested_ok,
+        total.suggested_wrong,
+        total.open,
+        pct(total.correct(), total.proposed()),
+        pct(total.correct(), linkable)
+    );
+    println!(
+        "\nauto-accepted (Layer 1) precision: {}   suggestions (Layer 2) precision: {}",
+        pct(total.auto_ok, total.auto_ok + total.auto_wrong),
+        pct(
+            total.suggested_ok,
+            total.suggested_ok + total.suggested_wrong
+        )
+    );
+    println!("precision = correct / proposed; recall = correct / lines that pay invoices.");
+
+    // Every wrong proposal, so mistakes can be investigated without anyone
+    // else opening the ground truth file.
+    let wrong: Vec<_> = truth
+        .iter()
+        .filter_map(|t| {
+            let p = predicted.get(&t.bank_ref)?;
+            (t.docs().is_empty() || p.docs != t.docs()).then_some((t, p))
+        })
+        .collect();
+    if !wrong.is_empty() {
+        println!("\nwrong proposals ({}):", wrong.len());
+        for (t, p) in wrong {
+            println!(
+                "  {} [{}] layer {} {}: proposed {:?}, truth {:?}",
+                t.bank_ref,
+                t.case_type,
+                p.layer,
+                p.state,
+                p.docs,
+                t.docs()
+            );
+        }
+    }
+    Ok(())
+}
