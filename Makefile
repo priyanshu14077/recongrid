@@ -9,7 +9,7 @@ AMOUNT_COL ?= total_open_amount
 GEN_ARGS   ?=
 FORCE      ?=
 
-.PHONY: help doctor env-check up down data raw seed logs psql counts status score tunnel check
+.PHONY: help doctor env-check up down data raw seed logs psql counts status score agent cost tunnel check
 
 help:
 	@echo "make doctor   check prerequisites"
@@ -20,6 +20,8 @@ help:
 	@echo "make counts   DB row counts vs CSV row counts"
 	@echo "make status   reconciliation progress (bank lines by status, groups by rule)"
 	@echo "make score    precision/recall vs ground truth (scorer container)"
+	@echo "make agent    queue Layer 3 jobs for every needs_agent line (needs an API key in .env)"
+	@echo "make cost     Layer 3 API calls and tokens so far"
 	@echo "make psql     open psql (or run one query: make psql Q='select 1')"
 	@echo "make logs     follow service logs"
 	@echo "make tunnel   expose the gateway through a Cloudflare quick tunnel"
@@ -75,6 +77,13 @@ status:
 
 score: env-check
 	@$(COMPOSE) run --rm --build scorer
+
+agent: env-check
+	@$(COMPOSE) run --rm --build worker enqueue-agent
+
+cost:
+	@$(MAKE) --no-print-directory psql Q="SELECT model, count(*) AS calls, sum(input_tokens) AS input_tokens, sum(output_tokens) AS output_tokens, round(avg(latency_ms)) AS avg_ms, count(DISTINCT bank_ref) AS lines FROM llm_calls GROUP BY 1"
+	@$(MAKE) --no-print-directory psql Q="SELECT action, count(*) FROM audit_log WHERE action LIKE 'agent_%' GROUP BY 1 ORDER BY 1"
 
 tunnel:
 	cloudflared tunnel --url http://localhost:8080
