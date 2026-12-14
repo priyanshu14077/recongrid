@@ -1,0 +1,75 @@
+SHELL   := /bin/bash
+COMPOSE := docker compose
+
+# Input for `make data`. Override on the command line, e.g.
+#   make data INPUT=data/raw/dataset.csv AMOUNT_COL=total_open_amount GEN_ARGS="--n-invoices 5000"
+INPUT      ?= data/raw/dataset.csv
+AMOUNT_COL ?= total_open_amount
+GEN_ARGS   ?=
+FORCE      ?=
+
+.PHONY: help doctor env-check up down data raw seed logs psql counts tunnel check
+
+help:
+	@echo "make doctor   check prerequisites"
+	@echo "make up       start postgres, nats, worker x2, gateway"
+	@echo "make raw      download the Kaggle invoices into data/raw/ (KAGGLE_DATASET=$(KAGGLE_DATASET))"
+	@echo "make data     generate data/{ledger,bank,ground_truth}.csv from INPUT (FORCE=1 to overwrite)"
+	@echo "make seed     load ledger.csv + bank.csv into Postgres and publish jobs"
+	@echo "make counts   DB row counts vs CSV row counts"
+	@echo "make psql     open psql (or run one query: make psql Q='select 1')"
+	@echo "make logs     follow service logs"
+	@echo "make tunnel   expose the gateway through a Cloudflare quick tunnel"
+	@echo "make down     stop everything (volumes are kept)"
+	@echo "make check    cargo fmt --check, clippy -D warnings, tests"
+
+doctor:
+	@scripts/doctor.sh
+
+# Compose needs POSTGRES_* to interpolate the file, from .env or the shell.
+env-check:
+	@if [ ! -f .env ] && [ -z "$${POSTGRES_PASSWORD:-}" ]; then \
+	  echo "No .env found. Run: cp .env.example .env   then set POSTGRES_PASSWORD in it."; exit 1; fi
+
+up: env-check
+	$(COMPOSE) up -d --build --wait
+
+down:
+	$(COMPOSE) down
+
+raw:
+	@command -v kaggle >/dev/null || { echo "kaggle CLI missing: pipx install kaggle (see README > Data source)"; exit 1; }
+	mkdir -p data/raw
+	kaggle datasets download -d "$(KAGGLE_DATASET)" -p data/raw --unzip
+	@ls -l data/raw
+
+data: env-check
+	@test -f "$(INPUT)" || { echo "Input $(INPUT) not found. Download it (make raw KAGGLE_DATASET=...) or pass INPUT=path/to.csv"; exit 1; }
+	$(COMPOSE) --profile tools run --rm datagen --input "$(INPUT)" --amount-col "$(AMOUNT_COL)" $(if $(FORCE),--force) $(GEN_ARGS)
+
+seed: env-check
+	@test -f data/ledger.csv && test -f data/bank.csv || { echo "data/ledger.csv or data/bank.csv missing: run make data first"; exit 1; }
+	$(COMPOSE) run --rm --build ingest
+
+logs:
+	$(COMPOSE) logs -f --tail=100
+
+# Interactive psql, or a single query with Q=...
+psql:
+ifeq ($(strip $(Q)),)
+	$(COMPOSE) exec postgres sh -c 'exec psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
+else
+	@$(COMPOSE) exec -T postgres sh -c 'exec psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -c "$$1"' psql "$(Q)"
+endif
+
+counts:
+	@$(MAKE) --no-print-directory psql Q="SELECT 'ledger_entries' AS table, count(*) AS db_rows FROM ledger_entries UNION ALL SELECT 'bank_lines', count(*) FROM bank_lines"
+	@echo "CSV data rows:  ledger.csv=$$(($$(wc -l < data/ledger.csv) - 1))  bank.csv=$$(($$(wc -l < data/bank.csv) - 1))"
+
+tunnel:
+	cloudflared tunnel --url http://localhost:8080
+
+check:
+	cargo fmt --all -- --check
+	cargo clippy --workspace --all-targets -- -D warnings
+	cargo test --workspace
