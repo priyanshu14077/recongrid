@@ -40,6 +40,11 @@ pub struct Row {
     pub suggested_wrong: usize,
     /// No proposal: left for Layer 3 / a human.
     pub open: usize,
+    /// Layer 3 said "no match" (a group with no invoices) and the line really
+    /// pays no invoice.
+    pub no_match_ok: usize,
+    /// Layer 3 said "no match" but the line does pay invoices.
+    pub no_match_wrong: usize,
 }
 
 impl Row {
@@ -50,6 +55,8 @@ impl Row {
         self.suggested_ok += other.suggested_ok;
         self.suggested_wrong += other.suggested_wrong;
         self.open += other.open;
+        self.no_match_ok += other.no_match_ok;
+        self.no_match_wrong += other.no_match_wrong;
     }
     pub fn proposed(&self) -> usize {
         self.auto_ok + self.auto_wrong + self.suggested_ok + self.suggested_wrong
@@ -60,7 +67,8 @@ impl Row {
 }
 
 /// Score per ground-truth case type. For `unrelated` lines (no invoices) the
-/// right answer is "no proposal": it counts as `open`, and any proposal is wrong.
+/// right answer is no invoice: no proposal counts as `open`, an explicit Layer 3
+/// "no match" as `no_match_ok`, and any proposal naming invoices is wrong.
 pub fn score(truth: &[Truth], predicted: &BTreeMap<String, Predicted>) -> BTreeMap<String, Row> {
     let mut out: BTreeMap<String, Row> = BTreeMap::new();
     for t in truth {
@@ -70,6 +78,14 @@ pub fn score(truth: &[Truth], predicted: &BTreeMap<String, Predicted>) -> BTreeM
             row.open += 1;
             continue;
         };
+        if p.docs.is_empty() {
+            if t.docs().is_empty() {
+                row.no_match_ok += 1;
+            } else {
+                row.no_match_wrong += 1;
+            }
+            continue;
+        }
         let ok = !t.docs().is_empty() && p.docs == t.docs();
         match (p.state.as_str(), ok) {
             ("auto", true) => row.auto_ok += 1,
@@ -142,6 +158,20 @@ mod tests {
         let truth = [t("B4", "", "unrelated")];
         let pred = BTreeMap::from([("B4".to_string(), p("suggested", &["D1"]))]);
         assert_eq!(score(&truth, &pred)["unrelated"].suggested_wrong, 1);
+    }
+
+    #[test]
+    fn explicit_no_match_is_right_only_for_unrelated_lines() {
+        let truth = [t("B4", "", "unrelated"), t("B5", "D5", "partial_payment")];
+        let pred = BTreeMap::from([
+            ("B4".to_string(), p("suggested", &[])),
+            ("B5".to_string(), p("suggested", &[])),
+        ]);
+        let s = score(&truth, &pred);
+        assert_eq!(s["unrelated"].no_match_ok, 1);
+        assert_eq!(s["unrelated"].proposed(), 0);
+        assert_eq!(s["partial_payment"].no_match_wrong, 1);
+        assert_eq!(s["partial_payment"].correct(), 0);
     }
 
     #[test]

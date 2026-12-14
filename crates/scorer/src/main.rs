@@ -56,7 +56,7 @@ async fn main() -> Result<()> {
 
     let by_case = score(&truth, &predicted);
     println!(
-        "{:<16} {:>6} {:>8} {:>8} {:>8} {:>8} {:>7} {:>10} {:>8}",
+        "{:<16} {:>6} {:>8} {:>8} {:>8} {:>8} {:>7} {:>9} {:>10} {:>8}",
         "case_type",
         "lines",
         "auto ok",
@@ -64,6 +64,7 @@ async fn main() -> Result<()> {
         "sugg ok",
         "sugg ✗",
         "open",
+        "no-match",
         "precision",
         "recall"
     );
@@ -72,7 +73,7 @@ async fn main() -> Result<()> {
         total.add(r);
         let expected = if case == "unrelated" { 0 } else { r.lines };
         println!(
-            "{:<16} {:>6} {:>8} {:>8} {:>8} {:>8} {:>7} {:>10} {:>8}",
+            "{:<16} {:>6} {:>8} {:>8} {:>8} {:>8} {:>7} {:>9} {:>10} {:>8}",
             case,
             r.lines,
             r.auto_ok,
@@ -80,13 +81,14 @@ async fn main() -> Result<()> {
             r.suggested_ok,
             r.suggested_wrong,
             r.open,
+            format!("{}/{}", r.no_match_ok, r.no_match_wrong),
             pct(r.correct(), r.proposed()),
             pct(r.correct(), expected)
         );
     }
     let linkable = total.lines - by_case.get("unrelated").map_or(0, |r| r.lines);
     println!(
-        "{:<16} {:>6} {:>8} {:>8} {:>8} {:>8} {:>7} {:>10} {:>8}",
+        "{:<16} {:>6} {:>8} {:>8} {:>8} {:>8} {:>7} {:>9} {:>10} {:>8}",
         "TOTAL",
         total.lines,
         total.auto_ok,
@@ -94,6 +96,7 @@ async fn main() -> Result<()> {
         total.suggested_ok,
         total.suggested_wrong,
         total.open,
+        format!("{}/{}", total.no_match_ok, total.no_match_wrong),
         pct(total.correct(), total.proposed()),
         pct(total.correct(), linkable)
     );
@@ -106,6 +109,39 @@ async fn main() -> Result<()> {
         )
     );
     println!("precision = correct / proposed; recall = correct / lines that pay invoices.");
+    println!("no-match = Layer 3 said the line pays no invoice: right/wrong.");
+
+    // Per-layer view and what Layer 3 cost.
+    let mut layers: BTreeMap<i16, (usize, usize)> = BTreeMap::new();
+    for t in &truth {
+        if let Some(p) = predicted.get(&t.bank_ref) {
+            let e = layers.entry(p.layer).or_default();
+            e.0 += 1;
+            if p.docs == t.docs() {
+                e.1 += 1;
+            }
+        }
+    }
+    println!(
+        "
+by layer (answers / right):"
+    );
+    for (layer, (n, ok)) in &layers {
+        println!("  layer {layer}: {n} / {ok} ({})", pct(*ok, *n));
+    }
+    let (calls, input, output, latency): (i64, i64, i64, i64) = sqlx::query_as(
+        "SELECT count(*), COALESCE(sum(input_tokens), 0)::bigint,
+                COALESCE(sum(output_tokens), 0)::bigint, COALESCE(sum(latency_ms), 0)::bigint
+         FROM llm_calls",
+    )
+    .fetch_one(&pool)
+    .await?;
+    if calls > 0 {
+        println!(
+            "layer 3 cost: {calls} API calls, {input} input + {output} output tokens, {:.0}s total latency",
+            latency as f64 / 1000.0 // money-check: ok (seconds, not money)
+        );
+    }
 
     // Every wrong proposal, so mistakes can be investigated without anyone
     // else opening the ground truth file.
@@ -113,7 +149,7 @@ async fn main() -> Result<()> {
         .iter()
         .filter_map(|t| {
             let p = predicted.get(&t.bank_ref)?;
-            (t.docs().is_empty() || p.docs != t.docs()).then_some((t, p))
+            (p.docs != t.docs()).then_some((t, p))
         })
         .collect();
     if !wrong.is_empty() {
