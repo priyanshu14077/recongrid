@@ -1,0 +1,23 @@
+[package]
+name = "agent"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# Layer 3: the Claude investigator. It reads the ledger and bank tables through
+# its tools only. It never reads the ground truth file (CLAUDE.md rule 2).
+
+[dependencies]
+recon-core.workspace = true
+matcher.workspace = true
+anyhow.workspace = true
+chrono.workspace = true
+reqwest.workspace = true
+rust_decimal.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
