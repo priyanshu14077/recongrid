@@ -4,7 +4,10 @@
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result};
-use scorer::{pct, score, Predicted, Row, Truth};
+use scorer::{pct, score, tag_mismatch, Predicted, Row, Truth};
+
+/// bank_ref, layer, state, ledger doc ids, difference_reason
+type GroupRow = (String, i16, String, Vec<String>, Option<String>);
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -21,10 +24,11 @@ async fn main() -> Result<()> {
         .context("connecting to Postgres")?;
 
     // Current answer per bank line: its newest non-rejected group.
-    let rows: Vec<(String, i16, String, Vec<String>)> = sqlx::query_as(
+    let rows: Vec<GroupRow> = sqlx::query_as(
         "SELECT DISTINCT ON (b.ref_id) b.ref_id, g.layer, g.state,
                 ARRAY(SELECT l.ref_id FROM match_links l
-                      WHERE l.group_id = g.id AND l.side = 'ledger' ORDER BY l.ref_id)
+                      WHERE l.group_id = g.id AND l.side = 'ledger' ORDER BY l.ref_id),
+                g.difference_reason
          FROM match_links b
          JOIN match_groups g ON g.id = b.group_id
          WHERE b.side = 'bank' AND g.state <> 'rejected'
@@ -34,13 +38,14 @@ async fn main() -> Result<()> {
     .await?;
     let predicted: BTreeMap<String, Predicted> = rows
         .into_iter()
-        .map(|(bank, layer, state, docs)| {
+        .map(|(bank, layer, state, docs, tag)| {
             (
                 bank,
                 Predicted {
                     layer,
                     state,
                     docs: docs.into_iter().collect(),
+                    tag,
                 },
             )
         })
@@ -163,6 +168,29 @@ by layer (answers / right):"
                 p.state,
                 p.docs,
                 t.docs()
+            );
+        }
+    }
+
+    // Right invoices, wrong label on the gap (e.g. a small partial payment
+    // tagged as a bank fee).
+    let mislabelled: Vec<_> = truth
+        .iter()
+        .filter_map(|t| {
+            let p = predicted.get(&t.bank_ref)?;
+            (!t.docs().is_empty() && p.docs == t.docs() && tag_mismatch(&t.case_type, p))
+                .then_some((t, p))
+        })
+        .collect();
+    if !mislabelled.is_empty() {
+        println!(
+            "\nright invoices, wrong difference label ({}):",
+            mislabelled.len()
+        );
+        for (t, p) in mislabelled {
+            println!(
+                "  {} [{}] layer {}: tagged {:?}",
+                t.bank_ref, t.case_type, p.layer, p.tag
             );
         }
     }

@@ -29,6 +29,8 @@ pub struct Predicted {
     /// `auto`, `suggested`, `accepted`.
     pub state: String,
     pub docs: BTreeSet<String>,
+    /// `difference_reason` of the group: `bank_fee`, `partial_payment` or none.
+    pub tag: Option<String>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -97,6 +99,23 @@ pub fn score(truth: &[Truth], predicted: &BTreeMap<String, Predicted>) -> BTreeM
     out
 }
 
+/// The right invoices with the wrong label on the gap: a partial payment
+/// tagged `bank_fee` or the reverse. Scored as correct (the link is right) but
+/// reported, because an accountant would book it differently.
+pub fn tag_mismatch(truth_case: &str, p: &Predicted) -> bool {
+    let expected = match truth_case {
+        "bank_fee" => Some("bank_fee"),
+        "partial_payment" => Some("partial_payment"),
+        _ => None,
+    };
+    match (expected, p.tag.as_deref()) {
+        (Some(want), Some(got)) => want != got,
+        (Some(_), None) => true,
+        (None, Some(_)) => true,
+        (None, None) => false,
+    }
+}
+
 pub fn pct(n: usize, d: usize) -> String {
     if d == 0 {
         "-".into()
@@ -121,6 +140,7 @@ mod tests {
             layer: 1,
             state: state.into(),
             docs: docs.iter().map(|s| s.to_string()).collect(),
+            tag: None,
         }
     }
 
@@ -172,6 +192,19 @@ mod tests {
         assert_eq!(s["unrelated"].proposed(), 0);
         assert_eq!(s["partial_payment"].no_match_wrong, 1);
         assert_eq!(s["partial_payment"].correct(), 0);
+    }
+
+    #[test]
+    fn flags_gap_labels_that_disagree_with_the_truth() {
+        let tagged = |tag: Option<&str>| Predicted {
+            tag: tag.map(str::to_owned),
+            ..p("suggested", &["D1"])
+        };
+        assert!(tag_mismatch("partial_payment", &tagged(Some("bank_fee"))));
+        assert!(tag_mismatch("bank_fee", &tagged(None)));
+        assert!(tag_mismatch("exact", &tagged(Some("bank_fee"))));
+        assert!(!tag_mismatch("bank_fee", &tagged(Some("bank_fee"))));
+        assert!(!tag_mismatch("multi_invoice", &tagged(None)));
     }
 
     #[test]
