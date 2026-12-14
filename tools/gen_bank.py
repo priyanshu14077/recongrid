@@ -236,11 +236,20 @@ def build_bank(invoices: list[Invoice], rng: random.Random, use_clear_date: bool
         if assigned[inv.doc_id] == "multi_invoice":
             pools.setdefault((inv.customer_id, inv.currency), []).append(inv)
     for group_invoices in pools.values():
+        group_invoices.sort(key=lambda i: (settle_date(i), i.doc_id))
         while len(group_invoices) >= 2:
             k = min(len(group_invoices), rng.randint(2, 4))
+            # A bulk payment covers invoices settled within 7 days of the first one.
+            first = settle_date(group_invoices[0])
+            while k > 1 and (settle_date(group_invoices[k - 1]) - first).days > 7:
+                k -= 1
+            if k < 2:
+                assigned[group_invoices[0].doc_id] = "exact"
+                group_invoices[:] = group_invoices[1:]
+                continue
             group, group_invoices[:] = group_invoices[:k], group_invoices[k:]
             total = sum((i.amount for i in group), Decimal("0.00"))
-            last = max(group, key=lambda i: i.due_date)
+            last = max(group, key=settle_date)
             lines.append(BankLine(
                 value_date=pay_date(last, rng),
                 narration=f"{narration(last, rng, messy=rng.random() < 0.3)} PMT {len(group)} INV",
