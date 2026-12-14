@@ -1,0 +1,18 @@
+# Rust build output
+target/
+
+# Secrets (only .env.example is tracked)
+.env
+.env.*
+!.env.example
+
+# Data: raw inputs and generated CSVs stay local
+data/raw/
+data/*.csv
+!data/.gitkeep
+
+# Claude Code skills, rules, hooks and docs stay local
+.claude/
+CLAUDE.md
+docs/
+.serena/
