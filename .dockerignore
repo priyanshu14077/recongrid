@@ -1,0 +1,11 @@
+# Keep secrets, data (incl. ground truth) and build output out of the build context.
+.env
+.env.*
+data/
+target/
+.git/
+.claude/
+.serena/
+tools/
+scripts/
+*.md
