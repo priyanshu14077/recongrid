@@ -56,6 +56,7 @@ flowchart LR
 | `services/ingest` | CSV → Postgres upsert, then publishes jobs to NATS |
 | `services/worker` | Job consumer (matching arrives in a later step) |
 | `services/gateway` | HTTP API: `/healthz`, `/api/stats` |
+| `crates/agent/prompts/investigator.md` | System prompt for the Layer 3 Claude investigator |
 | `tools/gen_bank.py` | Test-data generator |
 | `migrations/` | sqlx migrations, applied automatically on startup |
 
@@ -71,3 +72,39 @@ make data                         # generate ledger/bank/ground_truth CSVs
 make seed                         # load CSVs into Postgres, publish jobs
 make counts                       # DB row counts next to CSV row counts
 ```
+
+## Data source
+
+The ledger comes from the **Payment Date Dataset** on Kaggle
+([rajattomar132/payment-date-dataset](https://www.kaggle.com/datasets/rajattomar132/payment-date-dataset)):
+one file, `dataset.csv` (~7 MB, 50,000 B2B invoices, HighRadius format). Its columns
+include `business_code`, `cust_number`, `name_customer`, `clear_date`, `doc_id`,
+`posting_date`, `due_in_date`, `invoice_currency` (USD/CAD) and `total_open_amount`.
+About 4,800 rows have no `clear_date` (still open).
+
+One-time setup:
+
+1. Install the CLI: `pipx install kaggle` (or `python3 -m pip install --user kaggle`).
+2. Create an API token at <https://www.kaggle.com/settings> → *API* → *Create New Token*.
+   Save the downloaded `kaggle.json` to `~/.kaggle/kaggle.json` and run
+   `chmod 600 ~/.kaggle/kaggle.json`.
+3. Open the dataset page once while logged in (some datasets need you to accept terms).
+
+Then `make raw` runs
+`kaggle datasets download -d rajattomar132/payment-date-dataset -p data/raw --unzip`,
+which leaves `data/raw/dataset.csv`. Without the CLI, use the page's **Download** button
+and unzip the file into `data/raw/`.
+
+`data/raw/` and all generated CSVs are gitignored. The dataset stays on your machine.
+
+`make data` defaults match this dataset (`INPUT=data/raw/dataset.csv`,
+`AMOUNT_COL=total_open_amount`). For another file, pass different column names, e.g.
+`GEN_ARGS="--customer-name-col customer --due-date-col due"`. A wrong column name prints
+the available ones. The generator won't overwrite existing outputs unless
+you pass `FORCE=1`, and the same `--seed` always produces the same files.
+
+Other targets: `make psql` (or `make psql Q='select …'`), `make logs`, `make tunnel`,
+`make down` (keeps volumes), `make check` (fmt, clippy, tests).
+
+All ports bind to `127.0.0.1`: Postgres 5432, NATS 4222, NATS monitoring 8222,
+gateway 8080.

@@ -3,6 +3,7 @@ COMPOSE := docker compose
 
 # Input for `make data`. Override on the command line, e.g.
 #   make data INPUT=data/raw/dataset.csv AMOUNT_COL=total_open_amount GEN_ARGS="--n-invoices 5000"
+KAGGLE_DATASET ?= rajattomar132/payment-date-dataset
 INPUT      ?= data/raw/dataset.csv
 AMOUNT_COL ?= total_open_amount
 GEN_ARGS   ?=
