@@ -183,8 +183,16 @@ fn decide(line: &BankLine, open: &[LedgerEntry], cfg: &Config) -> Decision {
                 difference_reason: None,
                 reasoning: format!(
                     "Amount {} equals invoice {}; payer '{}' matches '{}'; {}{}.",
-                    line.money, c.entry.doc_id, narration.payer, c.entry.customer_name, timing(c.days),
-                    if quoted { "; narration quotes the invoice number" } else { "" }
+                    line.money,
+                    c.entry.doc_id,
+                    narration.payer,
+                    c.entry.customer_name,
+                    timing(c.days),
+                    if quoted {
+                        "; narration quotes the invoice number"
+                    } else {
+                        ""
+                    }
                 ),
             });
         }
@@ -240,7 +248,12 @@ fn decide(line: &BankLine, open: &[LedgerEntry], cfg: &Config) -> Decision {
                 difference_reason: None,
                 reasoning: format!(
                     "Amount {} equals invoice {}; payer '{}' vs '{}' (similarity {:.2}); {}.",
-                    line.money, c.entry.doc_id, narration.payer, c.entry.customer_name, name_score, timing(c.days)
+                    line.money,
+                    c.entry.doc_id,
+                    narration.payer,
+                    c.entry.customer_name,
+                    name_score,
+                    timing(c.days)
                 ),
             });
         }
