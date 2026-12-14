@@ -12,14 +12,12 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use async_nats::jetstream::{self, stream};
 use chrono::NaiveDate;
+use recon_core::jobs::{Job, STREAM, SUBJECT};
 use recon_core::{BankLine, LedgerEntry};
 use rust_decimal::Decimal;
 use sqlx::postgres::PgPoolOptions;
 use sqlx::PgPool;
 use tracing::info;
-
-const STREAM: &str = "RECON_JOBS";
-const SUBJECT: &str = "recon.jobs";
 
 fn env(key: &str) -> Result<String> {
     std::env::var(key).with_context(|| format!("environment variable {key} is not set"))
@@ -163,12 +161,6 @@ async fn upsert_bank(pool: &PgPool, rows: &[BankLine]) -> Result<(usize, usize)>
     Ok(split_counts(&flags))
 }
 
-/// Stable per-line job id. Used as the JetStream Nats-Msg-Id so re-publishing
-/// the same line inside the duplicate window is dropped by the server.
-fn job_id(bank_ref: &str) -> String {
-    format!("recon.job.bank.{bank_ref}")
-}
-
 /// Publish one job per bank line still `unmatched`. Returns (published, deduplicated).
 async fn publish_unmatched(pool: &PgPool, nats_url: &str) -> Result<(usize, usize)> {
     let client = async_nats::connect(nats_url)
@@ -193,12 +185,12 @@ async fn publish_unmatched(pool: &PgPool, nats_url: &str) -> Result<(usize, usiz
 
     let mut acks = Vec::with_capacity(rows.len());
     for (id, bank_ref) in &rows {
-        let jid = job_id(bank_ref);
+        // The stable job id doubles as the JetStream Nats-Msg-Id, so re-publishing
+        // the same line inside the duplicate window is dropped by the server.
+        let job = Job::for_bank_line(*id, bank_ref);
         let mut headers = async_nats::HeaderMap::new();
-        headers.insert(async_nats::header::NATS_MESSAGE_ID, jid.as_str());
-        let body = serde_json::to_vec(&serde_json::json!({
-            "job_id": jid, "bank_line_id": id, "bank_ref": bank_ref,
-        }))?;
+        headers.insert(async_nats::header::NATS_MESSAGE_ID, job.job_id.as_str());
+        let body = serde_json::to_vec(&job)?;
         acks.push(
             js.publish_with_headers(SUBJECT, headers, body.into())
                 .await?,
@@ -216,12 +208,6 @@ async fn publish_unmatched(pool: &PgPool, nats_url: &str) -> Result<(usize, usiz
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn job_id_is_stable_for_the_same_line() {
-        assert_eq!(job_id("BNK-000042"), job_id("BNK-000042"));
-        assert_ne!(job_id("BNK-000042"), job_id("BNK-000043"));
-    }
 
     #[test]
     fn split_counts_separates_inserts_from_updates() {
