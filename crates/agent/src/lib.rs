@@ -4,3 +4,4 @@
 //! proposal as a `suggested` group for a human to accept or reject.
 
 pub mod llm;
+pub mod proposal;
