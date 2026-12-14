@@ -16,3 +16,6 @@ data/*.csv
 CLAUDE.md
 docs/
 .serena/
+
+# macOS Finder metadata
+.DS_Store
