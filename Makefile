@@ -9,11 +9,12 @@ AMOUNT_COL ?= total_open_amount
 GEN_ARGS   ?=
 FORCE      ?=
 
-.PHONY: help doctor env-check up down data raw seed logs psql counts status score agent cost tunnel check
+.PHONY: help doctor env-check up down data raw seed logs psql counts kaggle-check status score agent cost tunnel check
 
 help:
 	@echo "make doctor   check prerequisites"
 	@echo "make up       start postgres, nats, worker x2, gateway"
+	@echo "make kaggle-check  verify Kaggle CLI login by listing the dataset's files"
 	@echo "make raw      download the Kaggle invoices into data/raw/ (KAGGLE_DATASET=$(KAGGLE_DATASET))"
 	@echo "make data     generate data/{ledger,bank,ground_truth}.csv from INPUT (FORCE=1 to overwrite)"
 	@echo "make seed     load ledger.csv + bank.csv into Postgres and publish jobs"
@@ -42,7 +43,12 @@ up: env-check
 down:
 	$(COMPOSE) down
 
-raw:
+kaggle-check:
+	@command -v kaggle >/dev/null || { echo "kaggle CLI missing: pipx install kaggle (see README > Data source)"; exit 1; }
+	@kaggle --version
+	@kaggle datasets files "$(KAGGLE_DATASET)" && echo "Kaggle auth OK: $(KAGGLE_DATASET) is reachable"
+
+raw: kaggle-check
 	@command -v kaggle >/dev/null || { echo "kaggle CLI missing: pipx install kaggle (see README > Data source)"; exit 1; }
 	mkdir -p data/raw
 	kaggle datasets download -d "$(KAGGLE_DATASET)" -p data/raw --unzip
