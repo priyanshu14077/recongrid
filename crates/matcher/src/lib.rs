@@ -103,6 +103,16 @@ fn in_window(days: i64, (lo, hi): (i64, i64)) -> bool {
     (lo..=hi).contains(&days)
 }
 
+/// "paid 3 days after the due date", "paid 1 day before …", "paid on the due date".
+fn timing(days: i64) -> String {
+    let unit = |n: i64| if n == 1 { "day" } else { "days" };
+    match days {
+        0 => "paid on the due date".to_owned(),
+        d if d > 0 => format!("paid {d} {} after the due date", unit(d)),
+        d => format!("paid {} {} before the due date", -d, unit(-d)),
+    }
+}
+
 fn milli(score: f64) -> u16 {
     (score.clamp(0.0, 1.0) * 1000.0).round() as u16
 }
@@ -172,8 +182,8 @@ fn decide(line: &BankLine, open: &[LedgerEntry], cfg: &Config) -> Decision {
                 difference: Decimal::ZERO,
                 difference_reason: None,
                 reasoning: format!(
-                    "Amount {} equals invoice {}; payer '{}' matches '{}'; paid {} days after due date{}.",
-                    line.money, c.entry.doc_id, narration.payer, c.entry.customer_name, c.days,
+                    "Amount {} equals invoice {}; payer '{}' matches '{}'; {}{}.",
+                    line.money, c.entry.doc_id, narration.payer, c.entry.customer_name, timing(c.days),
                     if quoted { "; narration quotes the invoice number" } else { "" }
                 ),
             });
@@ -229,8 +239,8 @@ fn decide(line: &BankLine, open: &[LedgerEntry], cfg: &Config) -> Decision {
                 difference: Decimal::ZERO,
                 difference_reason: None,
                 reasoning: format!(
-                    "Amount {} equals invoice {}; payer '{}' vs '{}' (similarity {:.2}); paid {} days after due date.",
-                    line.money, c.entry.doc_id, narration.payer, c.entry.customer_name, name_score, c.days
+                    "Amount {} equals invoice {}; payer '{}' vs '{}' (similarity {:.2}); {}.",
+                    line.money, c.entry.doc_id, narration.payer, c.entry.customer_name, name_score, timing(c.days)
                 ),
             });
         }
@@ -386,6 +396,15 @@ fn subset_sums(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn timing_reads_naturally_before_on_and_after_the_due_date() {
+        assert_eq!(timing(0), "paid on the due date");
+        assert_eq!(timing(1), "paid 1 day after the due date");
+        assert_eq!(timing(5), "paid 5 days after the due date");
+        assert_eq!(timing(-42), "paid 42 days before the due date");
+        assert_ne!(timing(-1), "paid -1 days after the due date");
+    }
     use recon_core::Money;
 
     fn d(s: &str) -> NaiveDate {
