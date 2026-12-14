@@ -112,15 +112,19 @@ The ledger comes from the **Payment Date Dataset** on Kaggle
 one file, `dataset.csv` (~7 MB, 50,000 B2B invoices, HighRadius format). Its columns
 include `business_code`, `cust_number`, `name_customer`, `clear_date`, `doc_id`,
 `posting_date`, `due_in_date`, `invoice_currency` (USD/CAD) and `total_open_amount`.
-About 4,800 rows have no `clear_date` (still open).
+Exactly 10,000 rows have no `clear_date` (`isOpen=1`, still unpaid), and 1,161 rows
+are exact duplicates that the generator skips.
 
 One-time setup:
 
 1. Install the CLI: `pipx install kaggle` (or `python3 -m pip install --user kaggle`).
-2. Create an API token at <https://www.kaggle.com/settings> → *API* → *Create New Token*.
-   Save the downloaded `kaggle.json` to `~/.kaggle/kaggle.json` and run
-   `chmod 600 ~/.kaggle/kaggle.json`.
+   Logging in with an API token needs version 1.8 or later; `kaggle auth login` needs 2.1.1 or later.
+2. Log in with `kaggle auth login` (browser flow). Alternatively, generate an API token at
+   <https://www.kaggle.com/settings/api> and save it to `~/.kaggle/access_token`
+   (`chmod 600`), or export it as `KAGGLE_API_TOKEN`. A legacy `~/.kaggle/kaggle.json`
+   also works.
 3. Open the dataset page once while logged in (some datasets need you to accept terms).
+4. Check the login with `make kaggle-check`, which lists the dataset's files.
 
 Then `make raw` runs
 `kaggle datasets download -d rajattomar132/payment-date-dataset -p data/raw --unzip`,
