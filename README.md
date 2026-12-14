@@ -71,6 +71,8 @@ make raw                          # download the invoice dataset into data/raw/ 
 make data                         # generate ledger/bank/ground_truth CSVs
 make seed                         # load CSVs into Postgres, publish jobs
 make counts                       # DB row counts next to CSV row counts
+make status                       # bank lines by status, match groups by rule
+make score                        # precision/recall per case type vs ground truth
 ```
 
 ## Data source
