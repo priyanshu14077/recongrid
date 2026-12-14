@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 recon-core.workspace = true
 matcher.workspace = true
+agent.workspace = true
 anyhow.workspace = true
 async-nats.workspace = true
 chrono.workspace = true

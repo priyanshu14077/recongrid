@@ -13,6 +13,8 @@ use sqlx::{PgPool, Postgres, Transaction};
 
 pub enum Outcome {
     Done(String),
+    /// Done here, and the line now needs Layer 3: queue an agent job.
+    Escalate(String),
     Retry(String),
 }
 
@@ -117,7 +119,7 @@ pub async fn handle(pool: &PgPool, cfg: &matcher::Config, job: &Job) -> Result<O
                 }),
             )
             .await?;
-            Outcome::Done(format!(
+            Outcome::Escalate(format!(
                 "{} ambiguous ({rule}, {} options) -> needs_agent",
                 line.bank_ref,
                 options.len()
@@ -132,7 +134,7 @@ pub async fn handle(pool: &PgPool, cfg: &matcher::Config, job: &Job) -> Result<O
                 }),
             )
             .await?;
-            Outcome::Done(format!(
+            Outcome::Escalate(format!(
                 "{} no layer 1/2 match -> needs_agent",
                 line.bank_ref
             ))
@@ -140,7 +142,7 @@ pub async fn handle(pool: &PgPool, cfg: &matcher::Config, job: &Job) -> Result<O
     };
 
     match outcome {
-        Outcome::Done(_) => tx.commit().await?,
+        Outcome::Done(_) | Outcome::Escalate(_) => tx.commit().await?,
         Outcome::Retry(_) => tx.rollback().await?,
     }
     Ok(outcome)
@@ -291,7 +293,7 @@ async fn write_group(
     )))
 }
 
-async fn audit(
+pub(crate) async fn audit(
     tx: &mut Transaction<'_, Postgres>,
     bank_ref: &str,
     action: &str,
