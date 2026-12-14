@@ -9,7 +9,7 @@ AMOUNT_COL ?= total_open_amount
 GEN_ARGS   ?=
 FORCE      ?=
 
-.PHONY: help doctor env-check up down data raw seed logs psql counts tunnel check
+.PHONY: help doctor env-check up down data raw seed logs psql counts status tunnel check
 
 help:
 	@echo "make doctor   check prerequisites"
@@ -18,6 +18,7 @@ help:
 	@echo "make data     generate data/{ledger,bank,ground_truth}.csv from INPUT (FORCE=1 to overwrite)"
 	@echo "make seed     load ledger.csv + bank.csv into Postgres and publish jobs"
 	@echo "make counts   DB row counts vs CSV row counts"
+	@echo "make status   reconciliation progress (bank lines by status, groups by rule)"
 	@echo "make psql     open psql (or run one query: make psql Q='select 1')"
 	@echo "make logs     follow service logs"
 	@echo "make tunnel   expose the gateway through a Cloudflare quick tunnel"
@@ -66,6 +67,10 @@ endif
 counts:
 	@$(MAKE) --no-print-directory psql Q="SELECT 'ledger_entries' AS table, count(*) AS db_rows FROM ledger_entries UNION ALL SELECT 'bank_lines', count(*) FROM bank_lines"
 	@echo "CSV data rows:  ledger.csv=$$(($$(wc -l < data/ledger.csv) - 1))  bank.csv=$$(($$(wc -l < data/bank.csv) - 1))"
+
+status:
+	@$(MAKE) --no-print-directory psql Q="SELECT status, count(*) FROM bank_lines GROUP BY 1 ORDER BY 1"
+	@$(MAKE) --no-print-directory psql Q="SELECT layer, rule, state, count(*) FROM match_groups GROUP BY 1,2,3 ORDER BY 1,2"
 
 tunnel:
 	cloudflared tunnel --url http://localhost:8080
