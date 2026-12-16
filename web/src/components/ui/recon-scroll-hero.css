@@ -234,3 +234,183 @@
     var(--color-bg) 100%
   );
 }
+
+/* Type. Placed in the bottom band of the frame, labels at the top. */
+.recon-hero .rg-part {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+}
+.recon-hero .rg-part a,
+.recon-hero .rg-part button {
+  pointer-events: auto;
+}
+.recon-hero .rg-static {
+  position: relative;
+  z-index: auto;
+}
+.recon-hero .rg-left { left: var(--rg-edge); }
+.recon-hero .rg-right { right: var(--rg-edge); }
+.recon-hero .rg-bottom { bottom: 6svh; }
+
+/* A line in its mask, padded so no glyph touches the clip. */
+.recon-hero .rg-z {
+  display: block;
+  overflow: hidden;
+  overflow: clip;
+  padding: 0.12em 0.14em 0.22em;
+  margin: -0.12em -0.14em -0.22em;
+}
+.recon-hero .rg-zi { display: block; }
+
+.recon-hero .rg-small {
+  display: block;
+  font: 550 11px/1.4 var(--font-ui);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+.recon-hero .rg-small b {
+  font-weight: 600;
+  color: var(--color-accent);
+}
+.recon-hero .rg-dim { opacity: 0.7; }
+
+.recon-hero .rg-one {
+  margin-top: 18px;
+  font: 400 clamp(44px, 6.2vw, 120px) / 0.98 var(--font-display);
+  letter-spacing: -0.02em;
+}
+.recon-hero .rg-sentence {
+  margin: 14px 0 0;
+  max-width: 26ch;
+  font-size: clamp(24px, 2.2vw, 42px);
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: -0.016em;
+}
+.recon-hero .rg-sentence em {
+  font-family: var(--font-display);
+  font-style: italic;
+  color: var(--layer-1-exact);
+}
+.recon-hero .rg-serif {
+  margin: 14px 0 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: -0.012em;
+}
+.recon-hero .rg-light-sentence {
+  font-size: clamp(44px, 4.4vw, 84px);
+  line-height: 1.02;
+}
+
+.recon-hero .rg-word {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.recon-hero .rg-word strong {
+  font: 300 clamp(38px, 4vw, 88px) / 1 var(--font-ui);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--layer-2-fuzzy);
+}
+
+.recon-hero .rg-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 18px;
+  font-size: clamp(18px, 1.3vw, 23px);
+  animation: rg-in 1.1s var(--rg-ease) 1s both;
+}
+.recon-hero .rg-hint small {
+  display: block;
+  margin-bottom: 6px;
+  font: 550 11px var(--font-ui);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+.recon-hero .rg-hint-bars {
+  display: inline-flex;
+  gap: 4px;
+  height: 36px;
+  align-items: center;
+}
+.recon-hero .rg-hint-bars i {
+  width: 2.5px;
+  height: 100%;
+  border-radius: 1px;
+  background: var(--color-accent);
+  transform: scaleY(0.3);
+  animation: rg-breathe 2.4s ease-in-out infinite;
+}
+.recon-hero .rg-hint-bars i:nth-child(2) { animation-delay: -0.6s; }
+.recon-hero .rg-hint-bars i:nth-child(3) { animation-delay: -1.2s; }
+@keyframes rg-in {
+  from { opacity: 0; transform: translate3d(0, 10px, 0); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes rg-breathe {
+  0%, 100% { transform: scaleY(0.22); }
+  50% { transform: scaleY(0.6); }
+}
+
+.recon-hero .rg-endblock {
+  display: flex;
+  align-items: flex-end;
+  gap: clamp(28px, 3.4vw, 64px);
+}
+.recon-hero .rg-endblock .rg-static:nth-child(2) {
+  margin-top: 12px;
+  font: 400 clamp(48px, 4.8vw, 96px) / 1 var(--font-display);
+  letter-spacing: -0.015em;
+}
+.recon-hero .rg-end-text {
+  margin: 20px 0 0;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+/* The one thing to press: a ring whose words turn once a minute. */
+.recon-hero .rg-cta { flex: none; }
+.recon-hero .rg-cta a {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(108px, 7vw, 136px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  color: var(--color-text);
+  transition: transform 0.6s var(--rg-ease);
+}
+.recon-hero .rg-cta a::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid color-mix(in oklab, var(--color-accent) 60%, transparent);
+  transition: border-color 0.4s ease;
+}
+.recon-hero .rg-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  animation: rg-turn 60s linear infinite;
+}
+.recon-hero .rg-ring text {
+  fill: currentColor;
+  font: 500 7.4px var(--font-ui);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+.recon-hero .rg-arrow { color: var(--color-accent); transition: transform 0.5s var(--rg-ease); }
+.recon-hero .rg-cta a:hover { transform: scale(1.03); }
+.recon-hero .rg-cta a:hover::before { border-color: var(--color-accent); }
+.recon-hero .rg-cta a:hover .rg-arrow { transform: translate(2px, 2px); }
+.recon-hero a:focus-visible { outline: 1px solid var(--color-focus); outline-offset: 6px; }
+.recon-hero [tabindex="-1"]:focus { outline: none; }
+@keyframes rg-turn { to { transform: rotate(360deg); } }
