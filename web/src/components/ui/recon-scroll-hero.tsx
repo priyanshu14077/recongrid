@@ -117,3 +117,132 @@ const TRACE: readonly { at: number; tool: string; text: string }[] = [
   { at: 0.74, tool: "payer_context", text: "Hooli pays large invoices in two halves" },
   { at: 0.77, tool: "propose", text: "INV-5520 · partial_payment 1,500.00 · confidence 0.72" },
 ];
+
+/* --------------------------------------------------------------- beats */
+
+type Win = { enter: readonly [number, number]; exit?: readonly [number, number] };
+
+/* When each piece of type is on screen, in scroll progress. Exits take half
+   as long again as entrances. The last beats have no exit and stay until the
+   frame itself leaves. */
+const BEATS = {
+  hint: [{ enter: [-1, -0.5], exit: [0.1, 0.14] }],
+  // The opening is there from the first frame, so the stage never starts empty.
+  eyebrow: [{ enter: [-1, -0.5], exit: [0.14, 0.18] }],
+  one: [{ enter: [-1, -0.5], exit: [0.13, 0.17] }],
+  ingest: [{ enter: [0.2, 0.225], exit: [0.285, 0.315] }],
+  exact: [{ enter: [0.34, 0.365], exit: [0.44, 0.47] }],
+  fuzzyHead: [{ enter: [0.49, 0.51], exit: [0.615, 0.645] }],
+  wordName: [{ enter: [0.5, 0.52], exit: [0.615, 0.645] }],
+  wordFee: [{ enter: [0.53, 0.55], exit: [0.615, 0.645] }],
+  wordSum: [{ enter: [0.56, 0.58], exit: [0.615, 0.645] }],
+  agent: [{ enter: [0.7, 0.725], exit: [0.8, 0.83] }],
+  endLabel: [{ enter: [0.9, 0.925] }],
+  end: [{ enter: [0.88, 0.92] }],
+  endText: [{ enter: [0.915, 0.94] }],
+  cta: [{ enter: [0.925, 0.95] }],
+} satisfies Record<string, readonly Win[]>;
+
+type Name = keyof typeof BEATS;
+
+/* The three fuzzy words are one composition: each steps back to a third when
+   the next arrives, then all come up together and leave as one. */
+const DAMPING: Partial<Record<Name, readonly (readonly [number, number])[]>> = {
+  wordName: [
+    [0.53, 1],
+    [0.55, 0.3],
+    [0.59, 0.3],
+    [0.605, 1],
+  ],
+  wordFee: [
+    [0.56, 1],
+    [0.58, 0.3],
+    [0.59, 0.3],
+    [0.605, 1],
+  ],
+};
+
+/** A slight darkening of the stage wherever a line of type has to hold. */
+const EXPOSURE = [
+  [0, 0.18],
+  [0.16, 0.18],
+  [0.2, 0.06],
+  [0.66, 0.06],
+  [0.7, 0.14],
+  [0.82, 0.14],
+  [0.86, 0.04],
+  [1, 0.1],
+] as const;
+
+/** How far behind the line above it each line of a block rises. */
+const STAGGER = 0.006;
+
+function beatState(ws: readonly Win[], p: number) {
+  let best = { vis: 0, enter: 0, exit: 0, win: ws[0] };
+  ws.forEach((w, i) => {
+    const e = ramp(p, w.enter[0], w.enter[1]);
+    const a = w.exit ? ramp(p, w.exit[0], w.exit[1]) : 0;
+    const s = e * (1 - a);
+    if (i === 0 || s >= best.vis) best = { vis: s, enter: e, exit: a, win: w };
+  });
+  return best;
+}
+
+/** One line in its own mask, rising out of it as its beat enters. */
+function Row({ p, name, index, text }: { p: MotionValue<number>; name: Name; index: number; text: string }) {
+  const y = useTransform(p, (v) => {
+    const { win } = beatState(BEATS[name], v);
+    const e = ramp(v, win.enter[0] + index * STAGGER, win.enter[1] + index * STAGGER);
+    return `${((1 - e) * 108).toFixed(2)}%`;
+  });
+  return (
+    <span className="rg-z">
+      <motion.span className="rg-zi" style={{ y }}>
+        {text}
+      </motion.span>
+    </span>
+  );
+}
+
+/** A block of type that comes and goes with its beat. With `rows`, each line
+    rises out of a mask and the block only fades on the way out; without,
+    the block rises fourteen pixels and sharpens. */
+function Beat({
+  p,
+  name,
+  rows,
+  className,
+  style,
+  children,
+  interactive = false,
+}: {
+  p: MotionValue<number>;
+  name: Name;
+  rows?: readonly string[];
+  className?: string;
+  style?: CSSProperties;
+  children?: ReactNode;
+  interactive?: boolean;
+}) {
+  const ws = BEATS[name];
+  const damping = DAMPING[name];
+  const opacity = useTransform(p, (v) => beatState(ws, v).vis * (damping ? curve(damping, v) : 1));
+  const y = useTransform(p, (v) => {
+    const s = beatState(ws, v);
+    return rows ? -s.exit * 8 : (1 - s.enter) * 14 - s.exit * 8;
+  });
+  const filter = useTransform(p, (v) => {
+    const s = beatState(ws, v);
+    const blur = rows ? s.exit * 1.5 : (1 - s.enter) * 3.5 + s.exit * 1.5;
+    return blur < 0.02 || s.vis < 0.002 ? "none" : `blur(${blur.toFixed(2)}px)`;
+  });
+  const visibility = useTransform(p, (v) => (beatState(ws, v).vis < 0.02 ? "hidden" : "visible"));
+  return (
+    <motion.div
+      className={`rg-part ${className ?? ""}`}
+      style={{ ...style, opacity, y, filter, ...(interactive ? { visibility } : {}) }}
+    >
+      {rows ? rows.map((r, i) => <Row key={r} p={p} name={name} index={i} text={r} />) : children}
+    </motion.div>
+  );
+}
