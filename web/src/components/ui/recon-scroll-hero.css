@@ -1,0 +1,128 @@
+/* recongrid scroll hero. Every colour, font and easing comes from the design
+   tokens, so swapping tokens.css restyles it. */
+
+.recon-hero {
+  --rg-edge: clamp(20px, 3.4vw, 64px);
+  --rg-ease: var(--ease-soft, cubic-bezier(0.22, 1, 0.36, 1));
+  position: relative;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-ui);
+}
+.recon-hero *,
+.recon-hero *::before,
+.recon-hero *::after {
+  box-sizing: border-box;
+}
+
+/* Long enough that each line is read after the stage has been looked at. */
+.recon-hero .rg-segment {
+  position: relative;
+  height: 720svh;
+}
+.recon-hero .rg-frame {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  overflow: hidden;
+  background: var(--color-bg);
+}
+
+/* The stage: the "film" the scroll plays. */
+.recon-hero .rg-film {
+  position: absolute;
+  inset: 0;
+  transform-origin: 56% 46%;
+}
+.recon-hero .rg-gridlines {
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(var(--color-border) 1px, transparent 1px),
+    linear-gradient(90deg, var(--color-border) 1px, transparent 1px);
+  background-size: 72px 72px;
+  opacity: 0.35;
+  mask-image: radial-gradient(ellipse at 55% 40%, #000 0%, transparent 75%);
+}
+.recon-hero .rg-colhead {
+  position: absolute;
+  top: 13%;
+  font: 550 11px/1 var(--font-mono);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+.recon-hero .rg-links {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.recon-hero .rg-links path {
+  transition: stroke 0.6s ease;
+}
+
+.recon-hero .rg-card,
+.recon-hero .rg-invoice {
+  position: absolute;
+  display: flex;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--color-border);
+  background: color-mix(in oklab, var(--color-surface) 92%, transparent);
+  transition: border-color 0.6s ease, background-color 0.6s ease, box-shadow 0.6s ease;
+}
+.recon-hero .rg-card {
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 12px;
+  border-radius: 6px;
+  font-size: clamp(10px, 0.78vw, 13px);
+  will-change: transform;
+}
+.recon-hero .rg-card-narr {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.recon-hero .rg-card-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--color-text-muted);
+}
+.recon-hero .rg-card-tag {
+  color: var(--card-color, var(--color-text-muted));
+  white-space: nowrap;
+}
+.recon-hero .rg-card[data-state="l1"] { --card-color: var(--layer-1-exact); }
+.recon-hero .rg-card[data-state="l2"] { --card-color: var(--layer-2-fuzzy); }
+.recon-hero .rg-card[data-state="suggested"] { --card-color: var(--layer-3-agent); }
+.recon-hero .rg-card[data-state="accepted"] { --card-color: var(--state-accepted); }
+.recon-hero .rg-card[data-state="none"] { --card-color: var(--status-unmatched); }
+.recon-hero .rg-card:not([data-state="open"]) {
+  border-color: var(--card-color);
+  box-shadow: 0 0 24px color-mix(in oklab, var(--card-color) 18%, transparent);
+}
+.recon-hero .rg-card[data-state="none"] {
+  box-shadow: none;
+  border-style: dashed;
+}
+
+.recon-hero .rg-invoice {
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  border-radius: 4px;
+  font-size: clamp(10px, 0.72vw, 12px);
+  color: var(--color-text-muted);
+}
+.recon-hero .rg-invoice[data-state="l1"] { --inv-color: var(--layer-1-exact); }
+.recon-hero .rg-invoice[data-state="l2"] { --inv-color: var(--layer-2-fuzzy); }
+.recon-hero .rg-invoice[data-state="suggested"] { --inv-color: var(--layer-3-agent); }
+.recon-hero .rg-invoice[data-state="accepted"] { --inv-color: var(--state-accepted); }
+.recon-hero .rg-invoice:not([data-state="open"]) {
+  border-color: var(--inv-color);
+  color: var(--color-text);
+}
