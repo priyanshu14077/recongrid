@@ -246,3 +246,149 @@ function Beat({
     </motion.div>
   );
 }
+
+/* ---------------------------------------------------------------- stage */
+
+interface Geometry {
+  bankX: number;
+  bankW: number;
+  invX: number;
+  invW: number;
+  bankY: (i: number) => number;
+  bankH: number;
+  invY: (j: number) => number;
+  invH: number;
+}
+
+const WIDE: Geometry = {
+  bankX: 5,
+  bankW: 25,
+  invX: 70,
+  invW: 25,
+  bankY: (i) => 19 + i * 8,
+  bankH: 6.6,
+  invY: (j) => 18 + j * 5.4,
+  invH: 4.5,
+};
+
+const NARROW: Geometry = {
+  bankX: 4,
+  bankW: 44,
+  invX: 56,
+  invW: 40,
+  bankY: (i) => 18 + i * 7.6,
+  bankH: 6.6,
+  invY: (j) => 18 + j * 5,
+  invH: 4.2,
+};
+
+const lineState = (line: BankLine, p: number): Settle | "open" => {
+  if (line.settle === "suggested" && p >= ACCEPT_AT) return "accepted";
+  return p >= line.at + 0.02 ? line.settle : "open";
+};
+
+function BankCard({ p, i, g, line }: { p: MotionValue<number>; i: number; g: Geometry; line: BankLine }) {
+  const s = SCATTER[i];
+  const t = useTransform(p, (v) => ramp(v, 0.15, 0.25 + i * 0.008));
+  const x = useTransform(t, (v) => `${((s.x - g.bankX) * (1 - v)).toFixed(3)}vw`);
+  const y = useTransform(t, (v) => `${((s.y - g.bankY(i)) * (1 - v)).toFixed(3)}svh`);
+  const rotate = useTransform(t, (v) => s.r * (1 - v));
+  const opacity = useTransform(p, (v) => 0.55 + 0.45 * ramp(v, 0.15, 0.25));
+  const [state, setState] = useState<Settle | "open">(() => lineState(line, p.get()));
+  useMotionValueEvent(p, "change", (v) => {
+    const n = lineState(line, v);
+    setState((old) => (old === n ? old : n));
+  });
+  const tag = state === "accepted" ? "✓ accepted" : state === "open" ? "" : line.tag;
+  return (
+    <motion.div
+      className="rg-card"
+      data-state={state}
+      style={{
+        left: `${g.bankX}%`,
+        top: `${g.bankY(i)}%`,
+        width: `${g.bankW}%`,
+        height: `${g.bankH}%`,
+        x,
+        y,
+        rotate,
+        opacity,
+      }}
+    >
+      <span className="rg-card-narr">{line.narration}</span>
+      <span className="rg-card-foot">
+        <span className="rg-money">
+          {line.amount} {line.currency}
+        </span>
+        <span className="rg-card-tag">{tag}</span>
+      </span>
+    </motion.div>
+  );
+}
+
+function InvoiceRow({ p, j, g }: { p: MotionValue<number>; j: number; g: Geometry }) {
+  const inv = INVOICES[j];
+  const opacity = useTransform(p, (v) => ramp(v, 0.19 + j * 0.006, 0.25 + j * 0.006));
+  const x = useTransform(p, (v) => (1 - ramp(v, 0.19 + j * 0.006, 0.25 + j * 0.006)) * 16);
+  const owner = LINES.find((l) => l.docs.includes(inv.id));
+  const [state, setState] = useState<Settle | "open">(() => (owner ? lineState(owner, p.get()) : "open"));
+  useMotionValueEvent(p, "change", (v) => {
+    const n = owner ? lineState(owner, v) : "open";
+    setState((old) => (old === n ? old : n));
+  });
+  return (
+    <motion.div
+      className="rg-invoice"
+      data-state={state}
+      style={{ left: `${g.invX}%`, top: `${g.invY(j)}%`, width: `${g.invW}%`, height: `${g.invH}%`, opacity, x }}
+    >
+      <span>{inv.id}</span>
+      <span className="rg-money">
+        {inv.amount} {inv.currency}
+      </span>
+    </motion.div>
+  );
+}
+
+const LINK_COLOR: Record<Settle, string> = {
+  l1: "var(--layer-1-exact)",
+  l2: "var(--layer-2-fuzzy)",
+  suggested: "var(--layer-3-agent)",
+  accepted: "var(--state-accepted)",
+  none: "transparent",
+};
+
+type Size = { w: number; h: number };
+
+/* Links are drawn in pixels, not in a stretched viewBox: a stretched stroke
+   needs non-scaling-stroke, and that breaks the dash pathLength draws with. */
+function Link({ p, g, i, doc, size }: { p: MotionValue<number>; g: Geometry; i: number; doc: string; size: Size }) {
+  const line = LINES[i];
+  const j = INVOICES.findIndex((v) => v.id === doc);
+  const sx = size.w / 100;
+  const sy = size.h / 100;
+  const x0 = (g.bankX + g.bankW) * sx;
+  const y0 = (g.bankY(i) + g.bankH / 2) * sy;
+  const x1 = g.invX * sx;
+  const y1 = (g.invY(j) + g.invH / 2) * sy;
+  const mid = (x0 + x1) / 2;
+  const d = `M ${x0} ${y0} C ${mid} ${y0}, ${mid} ${y1}, ${x1} ${y1}`;
+  const k = line.docs.indexOf(doc);
+  const pathLength = useTransform(p, (v) => ramp(v, line.at + k * 0.008, line.at + 0.03 + k * 0.008));
+  const [state, setState] = useState<Settle | "open">(() => lineState(line, p.get()));
+  useMotionValueEvent(p, "change", (v) => {
+    const n = lineState(line, v);
+    setState((old) => (old === n ? old : n));
+  });
+  const settle: Settle = state === "open" ? line.settle : state;
+  return (
+    <motion.path
+      d={d}
+      fill="none"
+      stroke={LINK_COLOR[settle]}
+      strokeWidth={1.4}
+      strokeOpacity={settle === "suggested" ? 0.7 : 1}
+      style={{ pathLength }}
+    />
+  );
+}
