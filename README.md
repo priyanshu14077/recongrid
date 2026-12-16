@@ -61,7 +61,7 @@ flowchart LR
 | `crates/scorer` | Precision/recall per case type; the only code that reads the ground truth |
 | `services/worker` | Consumes `recon.jobs` (Layers 1-2) and `recon.agent` (Layer 3) |
 | `services/gateway` | HTTP API: `/healthz`, `/api/stats`, `/api/suggestions?layer=3&limit=50` (review queue, lowest confidence first) |
-| `web/` | Frontend: scroll story, live console, review queue (Vite, TypeScript, GSAP) |
+| `web/` | Frontend: scroll hero, live console, review queue (React, Vite, Tailwind, framer-motion) |
 | `tools/gen_bank.py` | Test-data generator |
 | `migrations/` | sqlx migrations, applied automatically on startup |
 
@@ -142,10 +142,19 @@ you pass `FORCE=1`, and the same `--seed` always produces the same files.
 
 ### Frontend
 
-`web/` is a Vite + TypeScript + GSAP page that explains the pipeline and shows it live:
-a scroll story (illustrative lines moving through ingest, NATS, workers and Layers 1-3),
-a console that polls `/api/stats`, and a review queue from `/api/suggestions`.
-Accept and reject are disabled until the gateway has review endpoints.
+`web/` is a React + TypeScript page (Vite, Tailwind, framer-motion, shadcn layout) that
+explains the pipeline and shows it live:
+
+- an opening scroll film (`src/components/ui/stone-house-scroll-hero.tsx`, adapted from a
+  21st.dev component; its video and sound stream from the 21st.dev CDN) carrying
+  recongrid's copy, under a fixed navbar with the logo;
+- a scroll story (`src/components/ui/recon-scroll-hero.tsx`): six illustrative bank
+  lines arrive, form a statement and are linked to invoices by Layer 1, Layer 2 and the
+  Claude agent until a person accepts the last suggestion;
+- a console that polls `/api/stats`, and a review queue from `/api/suggestions`.
+
+Accept and reject are disabled until the gateway has review endpoints. Under
+`prefers-reduced-motion` the hero shows its finished frame without pinning.
 
 ```sh
 make web                          # http://127.0.0.1:5173, proxies /api to 127.0.0.1:8080
@@ -153,7 +162,9 @@ make web-build                    # typecheck and build into web/dist
 ```
 
 It runs on localhost only. Set `GATEWAY_URL` to point the proxy elsewhere. All colours,
-fonts, spacing and motion values live in `web/src/styles/tokens.css`.
+fonts, spacing and motion values live in `web/src/styles/tokens.css`. UI components go in
+`web/src/components/ui` (shadcn's default path, set in `web/components.json`), so
+`npx shadcn add <component>` drops them where the app expects.
 
 Other targets: `make psql` (or `make psql Q='select …'`), `make logs`, `make tunnel`,
 `make down` (keeps volumes), `make check` (fmt, clippy, tests).
