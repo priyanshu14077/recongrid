@@ -9,7 +9,7 @@ AMOUNT_COL ?= total_open_amount
 GEN_ARGS   ?=
 FORCE      ?=
 
-.PHONY: help doctor env-check up down data raw seed logs psql counts kaggle-check status score agent cost tunnel check
+.PHONY: help doctor env-check up down data raw seed logs psql counts kaggle-check status score agent cost tunnel check web web-build
 
 help:
 	@echo "make doctor   check prerequisites"
@@ -28,6 +28,8 @@ help:
 	@echo "make tunnel   expose the gateway through a Cloudflare quick tunnel"
 	@echo "make down     stop everything (volumes are kept)"
 	@echo "make check    cargo fmt --check, clippy -D warnings, tests"
+	@echo "make web      run the frontend on http://127.0.0.1:5173 (proxies /api to the gateway)"
+	@echo "make web-build  typecheck and build the frontend into web/dist"
 
 doctor:
 	@scripts/doctor.sh
@@ -98,3 +100,9 @@ check:
 	cargo fmt --all -- --check
 	cargo clippy --workspace --all-targets -- -D warnings
 	cargo test --workspace
+
+web:
+	cd web && npm install && npm run dev
+
+web-build:
+	cd web && npm ci && npm run build
