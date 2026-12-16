@@ -611,3 +611,81 @@
 .recon-hero .rg-request:focus-visible .rg-request-word span + span { transform: none; }
 .recon-hero .rg-request svg { transition: transform 0.5s var(--rg-ease); }
 .recon-hero .rg-request:hover svg { transform: translateX(3px); }
+
+/* Reduced motion: the layers as a plain list. */
+.recon-hero .rg-stills {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 48px clamp(24px, 3vw, 48px);
+  padding: clamp(60px, 12svh, 140px) var(--rg-edge) clamp(110px, 18svh, 220px);
+}
+.recon-hero .rg-stills figure {
+  display: flex;
+  gap: 24px;
+  margin: 0;
+}
+.recon-hero .rg-stills .rg-sheet-glyph { font-size: 64px; }
+.recon-hero .rg-stills b { display: block; font: 400 28px var(--font-display); }
+.recon-hero .rg-stills p { margin: 6px 0 10px; max-width: 40ch; line-height: 1.6; color: var(--color-text-muted); }
+
+/* Reduced motion: the held last frame, no pinning. */
+/* The top bar sits above the held frame, so the frame leaves room for it. */
+.recon-hero.rg-calm .rg-segment { height: calc(100svh - 60px); }
+.recon-hero.rg-calm .rg-frame { position: relative; height: calc(100svh - 60px); }
+.recon-hero.rg-calm .rg-ring { animation: none; }
+
+@media (max-width: 900px) {
+  .recon-hero .rg-next-head { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .recon-hero .rg-next-head > .rg-small { margin-bottom: 0; }
+  .recon-hero .rg-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 52px 28px; }
+  .recon-hero .rg-layers { height: calc(100svh + 3 * 75svh); }
+  .recon-hero .rg-layers-stage {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    gap: 26px;
+    padding: 72px 20px calc(env(safe-area-inset-bottom, 0px) + 22px);
+  }
+  .recon-hero .rg-pane { height: 42svh; border-radius: 10px; }
+  .recon-hero .rg-names { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 16px; margin-top: 16px; }
+  .recon-hero .rg-name { gap: 10px; font-size: 28px; }
+  .recon-hero .rg-name small { min-width: 0; font-size: 10px; }
+  .recon-hero .rg-stills { grid-template-columns: minmax(0, 1fr); padding: 0 20px 110px; }
+}
+
+@media (max-width: 767px) {
+  .recon-hero .rg-segment { height: 600svh; }
+  .recon-hero .rg-rail { display: none; }
+  .recon-hero .rg-colhead { top: 12%; }
+  .recon-hero .rg-agent { left: 6%; width: 88%; top: 22%; }
+  .recon-hero .rg-part.rg-left,
+  .recon-hero .rg-part.rg-right { left: 20px; right: 20px; }
+  .recon-hero .rg-bottom { bottom: calc(env(safe-area-inset-bottom, 0px) + 6svh); }
+  /* The three words cannot share the bottom band on a phone, so they stack
+     in the order they arrive, under their heading. */
+  .recon-hero .rg-part.rg-word { left: 20px !important; gap: 4px; }
+  .recon-hero .rg-word strong { font-size: 38px; }
+  .recon-hero .rg-w3 { bottom: calc(env(safe-area-inset-bottom, 0px) + 6svh); }
+  .recon-hero .rg-w2 { bottom: calc(env(safe-area-inset-bottom, 0px) + 6svh + 76px); }
+  .recon-hero .rg-w1 { bottom: calc(env(safe-area-inset-bottom, 0px) + 6svh + 152px); }
+  .recon-hero .rg-wk { bottom: calc(env(safe-area-inset-bottom, 0px) + 6svh + 232px); }
+  .recon-hero .rg-endblock { gap: 16px; }
+  .recon-hero .rg-endblock .rg-static:nth-child(2) { font-size: 42px; }
+  .recon-hero .rg-end-text { font-size: 14px; margin-top: 12px; }
+  .recon-hero .rg-cta a { width: 92px; }
+  .recon-hero .rg-sheet-inner { grid-template-columns: 1fr; }
+  .recon-hero .rg-sheet-glyph { font-size: 72px; }
+}
+@media (max-width: 560px) {
+  .recon-hero .rg-facts { grid-template-columns: minmax(0, 1fr); gap: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recon-hero .rg-ring,
+  .recon-hero .rg-hint,
+  .recon-hero .rg-hint-bars i { animation: none; }
+  .recon-hero .rg-cta a,
+  .recon-hero .rg-arrow,
+  .recon-hero .rg-fact svg,
+  .recon-hero .rg-request svg,
+  .recon-hero .rg-request-word span { transition: none; }
+}
