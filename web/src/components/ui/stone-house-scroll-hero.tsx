@@ -645,3 +645,642 @@ const TONE_COLOR = { wide: [14.65], high: [6.0, 14.5] } as const;
 /** Whether the switch is light at this film second: light over the dark. */
 const toneLight = (time: number, portrait: boolean) =>
   portrait ? time >= TONE_COLOR.high[0] && time < TONE_COLOR.high[1] : time < TONE_COLOR.wide[0];
+
+const STILE = `
+.stone-house {
+  --sh-ink: #1d1a16;
+  --sh-bright: #f5efe6;
+  --sh-base: var(--color-bg, #11100d);
+  /* Room for the site navbar over the film. */
+  --sh-nav: 64px;
+  /* The film's box when it covers the frame. Type is placed in fractions of
+     this box, so it lands on the same part of the picture at any aspect. */
+  --sh-w: max(100vw, 177.78svh);
+  --sh-h: max(100svh, 56.25vw);
+  --sh-edge: clamp(20px, 3.4vw, 64px);
+  position: relative;
+  background: var(--sh-base);
+  color: var(--sh-bright);
+  font-family: "Albert Sans", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.stone-house *, .stone-house *::before, .stone-house *::after { box-sizing: border-box; }
+
+/* Long enough that every line can be read after the picture has been looked
+   at, at the pace of an ordinary swipe on a trackpad. */
+.stone-house .sh-segment { position: relative; height: 780svh; }
+.stone-house .sh-frame {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  overflow: hidden;
+  background: var(--sh-base);
+}
+.stone-house .sh-film {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform-origin: 56% 46%;
+}
+.stone-house .sh-exposure,
+.stone-house .sh-handover,
+.stone-house .sh-grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.stone-house .sh-exposure { background: #0c0b09; opacity: 0; }
+/* Plain white noise, drawn once at the screen's pixel density and laid on
+   normally: a blend mode would re-render the film into a buffer of its own on
+   every frame. It sits outside the film, so the push at the end does not
+   enlarge it. */
+.stone-house .sh-grain {
+  opacity: 0.55;
+  background-repeat: repeat;
+  image-rendering: pixelated;
+}
+/* The forest at the foot of the last frame is already close to this colour.
+   The ramp only finishes the job, in an s-curve that flattens at both ends,
+   so there is no line where it starts and none where it meets the page. */
+.stone-house .sh-handover {
+  top: auto;
+  height: 42%;
+  opacity: 0;
+  background: linear-gradient(
+    to bottom,
+    rgba(17, 16, 13, 0) 0%,
+    rgba(17, 16, 13, 0.02) 12%,
+    rgba(17, 16, 13, 0.08) 24%,
+    rgba(17, 16, 13, 0.18) 36%,
+    rgba(17, 16, 13, 0.33) 48%,
+    rgba(17, 16, 13, 0.52) 60%,
+    rgba(17, 16, 13, 0.72) 72%,
+    rgba(17, 16, 13, 0.88) 84%,
+    rgba(17, 16, 13, 0.97) 93%,
+    rgb(17, 16, 13) 100%
+  );
+}
+
+.stone-house .sh-part { position: absolute; z-index: 2; pointer-events: none; }
+.stone-house .sh-part a,
+.stone-house .sh-part button { pointer-events: auto; }
+
+/* A line in its mask. Padded so nothing of a glyph touches the clip, and
+   pulled back by the same amount so the padding costs no space. */
+.stone-house .sh-z {
+  display: block;
+  overflow: hidden;
+  overflow: clip;
+  padding: 0.12em 0.14em 0.22em;
+  margin: -0.12em -0.14em -0.22em;
+}
+.stone-house .sh-zi { display: block; }
+.stone-house .sh-ink { color: var(--sh-ink); }
+.stone-house .sh-light { color: var(--sh-bright); }
+
+/* Placement in film fractions: --x from the left, --y from the top, --yb from
+   the bottom, --xr from the right. Clamped to the window, so a strong crop
+   pushes a block inwards instead of off the screen. */
+.stone-house .sh-left { left: clamp(var(--sh-edge), calc((100vw - var(--sh-w)) / 2 + var(--x) * var(--sh-w)), 70vw); }
+.stone-house .sh-right { right: max(var(--sh-edge), calc((100vw - var(--sh-w)) / 2 + var(--xr) * var(--sh-w))); }
+.stone-house .sh-top { top: max(calc(var(--sh-nav) + 28px), calc((100svh - var(--sh-h)) / 2 + var(--y) * var(--sh-h))); }
+.stone-house .sh-bottom { bottom: max(32px, calc((100svh - var(--sh-h)) / 2 + var(--yb) * var(--sh-h))); }
+/* The words at the glass wall hang from their mullions, which stand further
+   out than that clamp allows on a wide screen. */
+.stone-house .sh-left.sh-frei { left: calc((100vw - var(--sh-w)) / 2 + var(--x) * var(--sh-w)); }
+
+.stone-house .sh-small {
+  display: block;
+  font-size: 11px;
+  font-weight: 550;
+  letter-spacing: 0.18em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+.stone-house .sh-small b { font-weight: 600; }
+
+.stone-house .sh-brand,
+.stone-house .sh-place { top: calc(var(--sh-nav) + clamp(12px, 2svh, 24px)); }
+.stone-house .sh-brand { left: var(--sh-edge); }
+.stone-house .sh-brand .sh-brand-name {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+/* The switch stays where it can always be found, and changes colour with
+   the corner it sits in: sky at the start and at the end, palms, roof and
+   ceiling in between. */
+.stone-house .sh-sound {
+  position: absolute;
+  z-index: 3;
+  top: calc(var(--sh-nav) + clamp(12px, 2svh, 24px));
+  right: var(--sh-edge);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: -8px;
+  padding: 8px;
+  border: 0;
+  background: none;
+  color: var(--sh-ink);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  line-height: 1;
+  text-transform: uppercase;
+  opacity: 0.82;
+  cursor: pointer;
+  transition: color 0.6s ease, opacity 0.6s ease;
+}
+.stone-house .sh-sound:hover { opacity: 1; }
+.stone-house .sh-sound[data-present="false"] {
+  opacity: 0;
+  visibility: hidden;
+  transition: color 0.6s ease, opacity 0.5s ease, visibility 0s linear 0.5s;
+}
+.stone-house .sh-sound:focus-visible { outline: 1px solid currentColor; outline-offset: 2px; }
+.stone-house .sh-private { left: var(--sh-edge); top: calc(var(--sh-nav) + clamp(12px, 2svh, 24px)); opacity: 0.72; }
+.stone-house .sh-place { left: 50%; translate: -50% 0; white-space: nowrap; opacity: 0.8; }
+
+.stone-house .sh-one p {
+  margin: 0;
+  font-size: clamp(38px, 4.1vw, 80px);
+  font-weight: 400;
+  line-height: 1.06;
+  letter-spacing: -0.028em;
+}
+
+.stone-house .sh-sentence {
+  margin: 14px 0 0;
+  font-size: clamp(24px, 2.2vw, 42px);
+  font-weight: 430;
+  line-height: 1.22;
+  letter-spacing: -0.016em;
+}
+.stone-house .sh-note { opacity: 0.8; }
+
+/* One word at a time, set at the thing it names, with a note the way a
+   drawing labels its parts. */
+.stone-house .sh-word { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.stone-house .sh-word strong {
+  /* Sized by the picture, not the window: each word has to fit the pane of
+     glass or the band of ceiling it is set in, and a 16:10 window crops
+     those narrower than a 16:9 one. */
+  font-size: clamp(38px, calc(var(--sh-w) * 0.036), 96px);
+  font-weight: 360;
+  line-height: 1;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.stone-house .sh-word .sh-small { opacity: 0.9; }
+.stone-house .sh-achse { translate: -50% 0; text-align: center; }
+.stone-house .sh-achse .sh-sentence { font-size: max(20px, calc(var(--sh-w) * 0.0142)); line-height: 1.2; }
+
+.stone-house .sh-serif {
+  margin: 14px 0 0;
+  font-family: "Instrument Serif", Georgia, serif;
+  font-weight: 400;
+  letter-spacing: -0.012em;
+}
+.stone-house .sh-light-sentence { font-size: clamp(52px, 5.4vw, 104px); line-height: 1.02; }
+
+.stone-house .sh-end { display: flex; align-items: flex-end; gap: clamp(28px, 3.4vw, 64px); }
+.stone-house .sh-end-sentence { font-size: clamp(60px, 6.6vw, 128px); line-height: 1; }
+/* The last line is cut off along the pool's edge, so the wrapper around it
+   carries the cut and the line itself only rises. */
+.stone-house .sh-stairs { opacity: 0; }
+.stone-house .sh-end-text {
+  margin: 20px 0 0;
+  font-size: 16px;
+  line-height: 1.5;
+  color: rgba(245, 239, 230, 0.76);
+}
+
+/* The invitation to listen. The film is a different thing with its sound,
+   so it is said once, plainly, low on the right where the forest is dark,
+   and it goes with the opening line. Five thin bars stand for the sound:
+   they breathe slowly while it is off and move with it once it is on. */
+.stone-house .sh-invite {
+  display: inline-flex;
+  align-items: center;
+  gap: 20px;
+  margin: -12px;
+  padding: 12px;
+  border: 0;
+  background: none;
+  color: var(--sh-bright);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  animation: sh-rein 1.1s cubic-bezier(0.22, 1, 0.36, 1) 1.2s both;
+}
+@keyframes sh-rein {
+  from { opacity: 0; transform: translate3d(0, 10px, 0); }
+  to { opacity: 1; transform: none; }
+}
+.stone-house .sh-waves { display: inline-flex; align-items: center; gap: 4px; height: 38px; }
+.stone-house .sh-waves i {
+  width: 2.5px;
+  height: 100%;
+  border-radius: 1px;
+  background: currentColor;
+  transform: scaleY(0.3);
+  animation: sh-atmen 2.4s ease-in-out infinite;
+}
+.stone-house .sh-waves i:nth-child(2) { animation-delay: -0.4s; }
+.stone-house .sh-waves i:nth-child(3) { animation-delay: -0.8s; }
+.stone-house .sh-waves i:nth-child(4) { animation-delay: -1.2s; }
+.stone-house .sh-waves i:nth-child(5) { animation-delay: -1.6s; }
+.stone-house .sh-waves[data-on="true"] i { animation: sh-klingen 0.9s ease-in-out infinite; }
+.stone-house .sh-waves[data-on="true"] i:nth-child(2) { animation-duration: 0.7s; }
+.stone-house .sh-waves[data-on="true"] i:nth-child(3) { animation-duration: 1.1s; }
+.stone-house .sh-waves[data-on="true"] i:nth-child(4) { animation-duration: 0.8s; }
+.stone-house .sh-waves[data-on="true"] i:nth-child(5) { animation-duration: 1s; }
+@keyframes sh-atmen { 0%, 100% { transform: scaleY(0.22); } 50% { transform: scaleY(0.5); } }
+@keyframes sh-klingen { 0%, 100% { transform: scaleY(0.3); } 50% { transform: scaleY(1); } }
+.stone-house .sh-invite small {
+  display: block;
+  margin-bottom: 7px;
+  font-size: 11px;
+  font-weight: 550;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  opacity: 0.72;
+}
+.stone-house .sh-invite-word {
+  position: relative;
+  display: inline-block;
+  font-size: clamp(19px, 1.35vw, 24px);
+  font-weight: 430;
+  letter-spacing: -0.012em;
+  transition: font-weight 0.45s ease;
+}
+/* Hover draws a line under the words and gives them a little more weight,
+   the same gesture as the rows further down. */
+.stone-house .sh-invite-word::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -5px;
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0.18);
+  transform-origin: 0 50%;
+  opacity: 0.6;
+  transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease;
+}
+.stone-house .sh-invite:hover .sh-invite-word,
+.stone-house .sh-invite:focus-visible .sh-invite-word { font-weight: 560; }
+.stone-house .sh-invite:hover .sh-invite-word::after,
+.stone-house .sh-invite:focus-visible .sh-invite-word::after { transform: scaleX(1); opacity: 1; }
+.stone-house .sh-invite:focus-visible { outline: 1px solid currentColor; outline-offset: 2px; }
+
+/* The one thing to press. A thin ring whose words turn once a minute,
+   slowly enough to read as the light on a sundial moves. */
+.stone-house .sh-cta { position: relative; flex: none; }
+.stone-house .sh-cta a {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(108px, 7vw, 136px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  color: var(--sh-bright);
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.stone-house .sh-cta a::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(245, 239, 230, 0.5);
+  transition: border-color 0.4s ease;
+}
+.stone-house .sh-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  animation: sh-drehen 60s linear infinite;
+}
+.stone-house .sh-ring text {
+  fill: currentColor;
+  font-size: 7.4px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+.stone-house .sh-cta svg.sh-arrow { transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
+.stone-house .sh-cta a:hover { transform: scale(1.03); }
+.stone-house .sh-cta a:hover::before { border-color: rgba(245, 239, 230, 0.9); }
+.stone-house .sh-cta a:hover svg.sh-arrow { transform: translate(2px, 2px); }
+.stone-house a:focus-visible { outline: 1px solid currentColor; outline-offset: 6px; }
+.stone-house [tabindex="-1"]:focus { outline: none; }
+@keyframes sh-drehen { to { transform: rotate(360deg); } }
+
+/* The page after the film, on the colour the forest turned into, with the
+   film's grain carried on over it so the two read as one surface. */
+.stone-house .sh-after { position: relative; }
+.stone-house .sh-after > .sh-grain { z-index: 3; }
+/* A few pixels of the page's own colour laid back over the foot of the
+   frame. Where the frame lets go, its lower edge and the top of this block
+   meet on the same fractional pixel, and a browser rounds the two
+   separately: on some frames the film's last row slipped out from under the
+   fade and showed as a thin bright line. The fade is solid there by then, so
+   covering it changes nothing else. */
+.stone-house .sh-after::before {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  top: -3px;
+  height: 4px;
+  background: var(--sh-base);
+  pointer-events: none;
+}
+
+/* The first block after the film is the quiet one. It follows the loudest
+   thing on the page, so it is small, soft type in a lot of dark, and it only
+   names what the film has already shown. Nothing in it is ruled: space and
+   weight carry the structure. */
+.stone-house .sh-next {
+  position: relative;
+  padding: clamp(150px, 28svh, 320px) var(--sh-edge) clamp(130px, 22svh, 260px);
+  scroll-margin-top: 0;
+}
+.stone-house .sh-next-head {
+  display: grid;
+  grid-template-columns: minmax(0, 6fr) minmax(0, 4fr);
+  gap: 0 clamp(32px, 6vw, 120px);
+  align-items: end;
+  max-width: 1320px;
+}
+.stone-house .sh-next-head > .sh-small {
+  grid-column: 1 / -1;
+  margin-bottom: 26px;
+  color: rgba(245, 239, 230, 0.42);
+}
+.stone-house .sh-next-sentence {
+  margin: 0;
+  font-size: clamp(34px, 3.7vw, 68px);
+  font-weight: 380;
+  line-height: 1.1;
+  letter-spacing: -0.028em;
+}
+.stone-house .sh-next-text {
+  margin: 0 0 0.5em;
+  max-width: 36ch;
+  font-size: 16px;
+  line-height: 1.65;
+  color: rgba(245, 239, 230, 0.56);
+}
+
+/* Four facts, set apart by space alone. Under the pointer the sign lifts
+   and brightens and the fact takes a little more weight; nothing is drawn
+   and nothing grows. */
+.stone-house .sh-data {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 56px clamp(28px, 4vw, 80px);
+  max-width: 1320px;
+  margin: clamp(110px, 18svh, 220px) 0 0;
+}
+.stone-house .sh-datum { display: grid; align-content: start; gap: 10px; }
+.stone-house .sh-datum svg {
+  display: block;
+  margin-bottom: 14px;
+  color: rgba(245, 239, 230, 0.4);
+  transition: color 0.4s ease, transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.stone-house .sh-datum dt { color: rgba(245, 239, 230, 0.4); transition: color 0.4s ease; }
+.stone-house .sh-datum dd {
+  margin: 0;
+  max-width: 24ch;
+  font-size: clamp(16px, 1.15vw, 19px);
+  font-weight: 400;
+  line-height: 1.45;
+  color: rgba(245, 239, 230, 0.76);
+  transition: font-weight 0.45s ease, color 0.4s ease;
+}
+.stone-house .sh-datum:hover svg { color: var(--sh-bright); transform: translateY(-3px); }
+.stone-house .sh-datum:hover dt { color: rgba(245, 239, 230, 0.72); }
+.stone-house .sh-datum:hover dd { font-weight: 520; color: var(--sh-bright); }
+
+/* The residence is the loud block again: the film's four places as stills
+   on a stage that holds while the page moves. Each one rises into the frame
+   from below over the one before, which steps up and darkens a little as it
+   goes, so they read as one behind the other and not as two sheets lying on
+   each other. Beside them the four names stand as an index, and the one in
+   the frame is lit. */
+.stone-house .sh-house { position: relative; height: calc(100svh + 3 * 85svh); }
+.stone-house .sh-stage {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+  gap: clamp(32px, 5vw, 104px);
+  align-items: center;
+  padding: clamp(28px, 7svh, 88px) var(--sh-edge);
+}
+.stone-house .sh-window-pane {
+  position: relative;
+  height: min(74svh, 50vw);
+  overflow: hidden;
+  border-radius: 12px;
+  background: #0c0b09;
+  transform-origin: 50% 60%;
+}
+.stone-house .sh-sheet {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  will-change: transform;
+}
+.stone-house .sh-sheet img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  will-change: transform;
+}
+.stone-house .sh-shadow { position: absolute; inset: 0; background: #0c0b09; opacity: 0; }
+.stone-house .sh-index > .sh-small { color: rgba(245, 239, 230, 0.42); }
+.stone-house .sh-names {
+  display: grid;
+  gap: 2px;
+  margin: 30px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.stone-house .sh-name {
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+  font-size: clamp(34px, 3.3vw, 60px);
+  font-weight: 330;
+  line-height: 1.14;
+  letter-spacing: -0.03em;
+  color: rgba(245, 239, 230, 0.22);
+  transition: color 0.7s ease, font-weight 0.7s ease;
+}
+.stone-house .sh-name small {
+  min-width: 2.2em;
+  font-size: 11px;
+  font-weight: 550;
+  letter-spacing: 0.16em;
+  transition: color 0.7s ease;
+}
+.stone-house .sh-name[data-on="true"] { color: var(--sh-bright); font-weight: 420; }
+/* The line under the names belongs to the room in the frame. All four stand
+   in the same cell, so the block never changes height when they swap. */
+.stone-house .sh-description { display: grid; max-width: 34ch; margin-top: clamp(26px, 4.5svh, 48px); }
+.stone-house .sh-description p {
+  grid-area: 1 / 1;
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.6;
+  color: rgba(245, 239, 230, 0.62);
+  opacity: 0;
+  transform: translate3d(0, 10px, 0);
+  transition: opacity 0.45s ease, transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.stone-house .sh-description p[data-on="true"] {
+  opacity: 1;
+  transform: none;
+  transition-delay: 0.12s;
+}
+/* The one call to action on the page. Its words roll up on hover, the
+   second copy taking the place of the first, and the arrow steps on. */
+.stone-house .sh-request {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: clamp(34px, 6svh, 64px);
+  padding: 14px 20px 14px 22px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #f8f3ec 0%, #ece4d8 100%);
+  color: #16140f;
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+}
+.stone-house .sh-request-word { display: grid; overflow: hidden; height: 1.3em; line-height: 1.3; }
+.stone-house .sh-request-word span {
+  grid-area: 1 / 1;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.stone-house .sh-request-word span + span { transform: translateY(110%); }
+.stone-house .sh-request:hover .sh-request-word span:first-child,
+.stone-house .sh-request:focus-visible .sh-request-word span:first-child { transform: translateY(-110%); }
+.stone-house .sh-request:hover .sh-request-word span + span,
+.stone-house .sh-request:focus-visible .sh-request-word span + span { transform: none; }
+.stone-house .sh-request svg { transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
+.stone-house .sh-request:hover svg,
+.stone-house .sh-request:focus-visible svg { transform: translateX(3px); }
+
+/* Without motion the four places stand as a plain sequence of stills, a
+   little further down than the stage would be, so the quiet block above
+   keeps its room. */
+.stone-house .sh-stills {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 56px clamp(24px, 3vw, 48px);
+  padding: clamp(60px, 12svh, 140px) var(--sh-edge) clamp(110px, 18svh, 220px);
+}
+.stone-house .sh-stills figure { margin: 0; }
+.stone-house .sh-stills img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  border-radius: 10px;
+}
+.stone-house .sh-stills figcaption { margin-top: 18px; }
+.stone-house .sh-stills b { display: block; font-size: 22px; font-weight: 420; letter-spacing: -0.015em; }
+.stone-house .sh-stills p { margin: 6px 0 0; max-width: 40ch; font-size: 15px; line-height: 1.6; color: rgba(245, 239, 230, 0.62); }
+
+/* Reduced motion: the held frame as a still, with the opening line where the
+   last one would stand. */
+.stone-house.sh-calm .sh-segment { height: 100svh; }
+.stone-house.sh-calm .sh-frame { position: relative; }
+.stone-house.sh-calm .sh-handover { opacity: 1; }
+.stone-house.sh-calm .sh-ring { animation: none; }
+
+@media (max-width: 900px) {
+  .stone-house .sh-next-head { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .stone-house .sh-next-head > .sh-small { margin-bottom: 0; }
+  .stone-house .sh-data { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 52px 28px; }
+  /* A tall window: the frame on top, the index under it, and the four names
+     two by two so the whole stage still fits between the toolbars. */
+  .stone-house .sh-house { height: calc(100svh + 3 * 75svh); }
+  .stone-house .sh-stage {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    gap: 26px;
+    padding: 18px 20px calc(env(safe-area-inset-bottom, 0px) + 22px);
+  }
+  .stone-house .sh-window-pane { height: 44svh; border-radius: 10px; }
+  .stone-house .sh-names { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 16px; margin-top: 16px; }
+  .stone-house .sh-name { gap: 10px; font-size: 26px; }
+  .stone-house .sh-name small { min-width: 0; font-size: 10px; }
+  .stone-house .sh-description { margin-top: 16px; }
+  .stone-house .sh-description p { font-size: 15px; }
+  .stone-house .sh-request { margin-top: 22px; }
+  .stone-house .sh-stills { grid-template-columns: minmax(0, 1fr); padding: 0 20px 110px; }
+}
+@media (max-width: 560px) {
+  .stone-house .sh-data { grid-template-columns: minmax(0, 1fr); gap: 44px; }
+  .stone-house .sh-datum { grid-template-columns: 34px minmax(0, 1fr); column-gap: 14px; }
+  .stone-house .sh-datum svg { grid-row: span 2; margin: 1px 0 0; }
+}
+@media (max-width: 900px) and (max-height: 700px) {
+  .stone-house .sh-window-pane { height: 38svh; }
+}
+
+/* Narrow screens see the middle of the picture only. Until they get crops of
+   their own, every block is set light, low and inside the margins. */
+@media (max-width: 767px) {
+  .stone-house .sh-segment { height: 620svh; }
+  .stone-house .sh-part.sh-left,
+  .stone-house .sh-part.sh-right { left: 20px; right: 20px; }
+  .stone-house .sh-part.sh-top,
+  .stone-house .sh-part.sh-bottom { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 11svh); }
+  .stone-house .sh-part.sh-ink { color: var(--sh-bright); }
+  .stone-house .sh-place { display: none; }
+  .stone-house .sh-end { flex-direction: column; align-items: flex-start; gap: 24px; }
+  .stone-house .sh-achse { translate: none; text-align: left; }
+  /* Above the opening line, which takes the bottom of the screen here. */
+  .stone-house .sh-part.sh-invitation { bottom: calc(env(safe-area-inset-bottom, 0px) + 11svh + 132px); }
+}
+
+/* The three words stay together, so where the row cannot stand in the sky
+   they cannot share one place either, as every other block does on a phone.
+   With their heading they stand as a column at the foot, in the order they
+   arrived, light over the darker floor. */
+@media ${COLUMN} {
+  .stone-house .sh-part.sh-row { left: var(--sh-edge); right: auto; top: auto; color: var(--sh-bright); }
+  .stone-house .sh-row.sh-word strong { font-size: clamp(38px, calc(var(--sh-w) * 0.036), 60px); }
+  .stone-house .sh-part.sh-w3 { bottom: calc(env(safe-area-inset-bottom, 0px) + 11svh); }
+  .stone-house .sh-part.sh-w2 { bottom: calc(env(safe-area-inset-bottom, 0px) + 11svh + 100px); }
+  .stone-house .sh-part.sh-w1 { bottom: calc(env(safe-area-inset-bottom, 0px) + 11svh + 200px); }
+  .stone-house .sh-part.sh-wk { bottom: calc(env(safe-area-inset-bottom, 0px) + 11svh + 300px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stone-house .sh-ring { animation: none; }
+  .stone-house .sh-cta a,
+  .stone-house .sh-cta svg.sh-arrow,
+  .stone-house .sh-datum svg,
+  .stone-house .sh-request svg,
+  .stone-house .sh-request-word span { transition: none; }
+}
+`;
