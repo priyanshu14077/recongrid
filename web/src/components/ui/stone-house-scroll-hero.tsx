@@ -394,3 +394,254 @@ const Rows = ({ rows }: { rows: readonly string[] }) => (
     ))}
   </>
 );
+
+/* The sound of the place, off until somebody asks for it. Five loops and a
+   handful of single calls, mixed by the same number that drives the film,
+   so the birds and the forest thin out where the camera goes indoors, the
+   surf comes back where the sea does and the water comes up where it
+   reaches the pool. The loops are plain buffers, not <audio>
+   elements: a buffer loops to the sample, an element leaves a gap at every
+   turn. Nothing is fetched before the first click. */
+const SOUND = {
+  birds: "https://cdn.21st.dev/assets/mirror/7a/7af382ed61b923aa25a9e8440ebb1612f78fc381113433a1584695442f67ee93.mp3",
+  wald: "https://cdn.21st.dev/assets/mirror/90/90742736a1d3cd3ae77a81769743c5b862bad466d4ec0d5b93382c9bffbccc8c.mp3",
+  surf: "https://cdn.21st.dev/assets/mirror/66/6681e5dfb057ab1909691b2e160fdc3d23814333816ac0ace7a4b69e6c68b610.mp3",
+  water: "https://cdn.21st.dev/assets/mirror/60/6007a02e1f8e559126c9c8f86f06f63b3a2f57cd1c6dc6ad1a52c0241468892e.mp3",
+  room: "https://cdn.21st.dev/assets/mirror/30/309081f512bb443e92c1296013146c579b45334d30ac70ad58e323823c95898f.mp3",
+} as const;
+const CALLS = ["https://cdn.21st.dev/assets/mirror/1a/1aee8e33751c07a4b1d46d08c0955d4eb7f3f40e705c5caea0e8a8e16ea62518.mp3", "https://cdn.21st.dev/assets/mirror/d4/d4b6bf9be056f8e8516ab1a83c6d5bc733be7a885b83968484685935c32a0f1d.mp3"] as const;
+/** The glass doors sliding apart, played once as they start to move. */
+const DOOR = "https://cdn.21st.dev/assets/mirror/b6/b66c7b3c317c14bf0bb09be17ee7795b27e5d8b699270422e56204dbd101ec2b.mp3";
+/** Seconds into the take where the two middle doors begin to part. */
+const DOOR_TIME = 11.92;
+/** How loud each loop may get at most. The water and the surf are the
+    densest and the easiest to hear as noise, so they get the least. */
+const TIP = { birds: 0.9, wald: 0.7, surf: 0.45, water: 0.5, room: 0.75 } as const;
+
+type Track = keyof typeof SOUND;
+type Mix = Record<Track, number> & { muffled: number };
+
+type Anlage = {
+  set: (m: Mix) => void;
+  door: () => void;
+  toggle: (shown: boolean) => void;
+  setVisible: (yes: boolean) => void;
+  close: () => void;
+};
+
+/** Where a decoded loop really starts and ends. An mp3 decoder may leave a
+    few milliseconds of silence at either end, and a loop that plays them
+    stutters once per turn. */
+const bounds = (b: AudioBuffer) => {
+  const d = b.getChannelData(0);
+  let a = 0;
+  while (a < Math.min(d.length, 6000) && Math.abs(d[a]) < 1e-4) a += 1;
+  let e = d.length - 1;
+  while (e > d.length - 6000 && e > a && Math.abs(d[e]) < 1e-4) e -= 1;
+  return [a / b.sampleRate, (e + 1) / b.sampleRate] as const;
+};
+
+const buildSound = (): Anlage | null => {
+  const Ctx =
+    window.AudioContext ??
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctx) return null;
+  const ctx = new Ctx();
+  const sum = ctx.createGain();
+  sum.gain.value = 0;
+  sum.connect(ctx.destination);
+  // Everything outside goes through one filter, so glass and walls take the
+  // top off the birds and the water together.
+  const muffled = ctx.createBiquadFilter();
+  muffled.type = "lowpass";
+  muffled.frequency.value = 16000;
+  muffled.Q.value = 0.4;
+  muffled.connect(sum);
+  const tracks: Record<Track, GainNode> = {
+    birds: ctx.createGain(),
+    wald: ctx.createGain(),
+    surf: ctx.createGain(),
+    water: ctx.createGain(),
+    room: ctx.createGain(),
+  };
+  tracks.birds.connect(muffled);
+  tracks.wald.connect(muffled);
+  tracks.surf.connect(muffled);
+  tracks.water.connect(muffled);
+  tracks.room.connect(sum);
+  for (const g of Object.values(tracks)) g.gain.value = 0;
+
+  let calls: AudioBuffer[] = [];
+  let door: AudioBuffer | null = null;
+  let shown = false;
+  let onScreen = true;
+  let nextCall = 0;
+  let sleep = 0;
+  const alt: Mix = { birds: -1, wald: -1, surf: -1, water: -1, room: -1, muffled: -1 };
+
+  const loadBuffer = async (url: string) => {
+    const reply = await fetch(url);
+    return ctx.decodeAudioData(await reply.arrayBuffer());
+  };
+  void Promise.all([...Object.values(SOUND), ...CALLS, DOOR].map(loadBuffer))
+    .then((puffer) => {
+      (Object.keys(SOUND) as Track[]).forEach((track, i) => {
+        const b = puffer[i];
+        const [a, e] = bounds(b);
+        const q = ctx.createBufferSource();
+        q.buffer = b;
+        q.loop = true;
+        q.loopStart = a;
+        q.loopEnd = e;
+        q.connect(tracks[track]);
+        // Each loop starts somewhere else, so their turns never line up.
+        q.start(0, a + Math.random() * (e - a));
+      });
+      calls = puffer.slice(Object.keys(SOUND).length, -1);
+      door = puffer[puffer.length - 1];
+    })
+    .catch(() => {});
+
+  const updateLevel = () => {
+    const loud = shown && onScreen;
+    window.clearTimeout(sleep);
+    if (loud && ctx.state !== "running") void ctx.resume();
+    sum.gain.setTargetAtTime(loud ? 1 : 0, ctx.currentTime, loud ? 0.6 : 0.2);
+    // Once it is quiet the context is put to sleep, so a page left open
+    // with the sound switched on costs nothing while it is scrolled away.
+    if (!loud) sleep = window.setTimeout(() => void ctx.suspend(), 1200);
+  };
+
+  const call = (strength: number) => {
+    const b = calls[Math.floor(Math.random() * calls.length)];
+    if (!b) return;
+    const q = ctx.createBufferSource();
+    q.buffer = b;
+    q.playbackRate.value = 0.93 + Math.random() * 0.14;
+    const g = ctx.createGain();
+    g.gain.value = (0.3 + Math.random() * 0.35) * strength;
+    q.connect(g);
+    if (typeof ctx.createStereoPanner === "function") {
+      const side = ctx.createStereoPanner();
+      side.pan.value = (Math.random() * 2 - 1) * 0.75;
+      g.connect(side);
+      side.connect(muffled);
+    } else {
+      g.connect(muffled);
+    }
+    q.start();
+  };
+
+  return {
+    set(m) {
+      if (!shown || ctx.state !== "running") return;
+      const current = ctx.currentTime;
+      for (const track of Object.keys(SOUND) as Track[]) {
+        if (Math.abs(m[track] - alt[track]) < 0.01) continue;
+        alt[track] = m[track];
+        tracks[track].gain.setTargetAtTime(m[track] * TIP[track], current, 0.35);
+      }
+      if (Math.abs(m.muffled - alt.muffled) >= 0.01) {
+        alt.muffled = m.muffled;
+        // From open air to behind glass on a log scale, the way it is heard.
+        muffled.frequency.setTargetAtTime(16000 * Math.pow(900 / 16000, m.muffled), current, 0.35);
+      }
+      const clock = performance.now();
+      if (calls.length && m.birds > 0.35 && clock > nextCall) {
+        if (nextCall) call(m.birds);
+        nextCall = clock + 3500 + Math.random() * 6500;
+      }
+    },
+    // Inside the room, so it bypasses the filter that dulls the outside.
+    door() {
+      if (!shown || !onScreen || !door || ctx.state !== "running") return;
+      const q = ctx.createBufferSource();
+      q.buffer = door;
+      const g = ctx.createGain();
+      g.gain.value = 0.85;
+      q.connect(g);
+      g.connect(sum);
+      q.start();
+    },
+    toggle(yes) {
+      shown = yes;
+      updateLevel();
+    },
+    setVisible(yes) {
+      onScreen = yes;
+      updateLevel();
+    },
+    close() {
+      window.clearTimeout(sleep);
+      void ctx.close();
+    },
+  };
+};
+
+/* The mix along the drive, in film seconds rather than scroll, so it stays
+   with the camera however the drive is paced: birds and the insects of the
+   forest at dusk in the open, the surf far below the cliff wherever the sea
+   is in the picture, the room under the roof, the pool once the doors are
+   open, and everything outside dulled while there is glass between the
+   camera and it. */
+const KLANG = {
+  wald: [
+    [0, 0.55],
+    [5.3, 0.6],
+    [6.15, 0.45],
+    [7.52, 0.25],
+    [12.95, 0.25],
+    [15.9, 0.45],
+    [HALT, 0.4],
+  ],
+  surf: [
+    [0, 0.35],
+    [2.7, 0.2],
+    [7.52, 0.08],
+    [12.3, 0.08],
+    [15.3, 0.4],
+    [18.07, 0.8],
+    [HALT, 0.85],
+  ],
+  birds: [
+    [0, 1],
+    [5.3, 1],
+    [6.15, 0.75],
+    [7.52, 0.3],
+    [12.95, 0.3],
+    [15.9, 0.7],
+    [HALT, 0.6],
+  ],
+  water: [
+    [12.3, 0],
+    [14.66, 0.5],
+    [16.86, 1],
+    [HALT, 0.9],
+  ],
+  room: [
+    [0, 0.1],
+    [6.15, 0.15],
+    [7.76, 0.9],
+    [12.95, 0.9],
+    [15.9, 0.2],
+    [HALT, 0.15],
+  ],
+  muffled: [
+    [6.45, 0],
+    [7.76, 1],
+    [12.95, 1],
+    [15.3, 0],
+  ],
+} as const;
+
+/* The colour of the sound switch, from what the film shows in its corner at
+   each second, measured once off the film itself. On a wide window the
+   corner is forest and roof until the camera is out on the terrace; on a
+   tall one it starts in the sky, is under the palms and the roof from about
+   the sixth second, and is sky again on the terrace. A switch reading the
+   picture live copied a frame back from the graphics card four times a
+   second for the same answer. */
+const TONE_COLOR = { wide: [14.65], high: [6.0, 14.5] } as const;
+/** Whether the switch is light at this film second: light over the dark. */
+const toneLight = (time: number, portrait: boolean) =>
+  portrait ? time >= TONE_COLOR.high[0] && time < TONE_COLOR.high[1] : time < TONE_COLOR.wide[0];
