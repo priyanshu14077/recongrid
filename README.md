@@ -61,6 +61,7 @@ flowchart LR
 | `crates/scorer` | Precision/recall per case type; the only code that reads the ground truth |
 | `services/worker` | Consumes `recon.jobs` (Layers 1-2) and `recon.agent` (Layer 3) |
 | `services/gateway` | HTTP API: `/healthz`, `/api/stats`, `/api/suggestions?layer=3&limit=50` (review queue, lowest confidence first) |
+| `web/` | Frontend: scroll story, live console, review queue (Vite, TypeScript, GSAP) |
 | `tools/gen_bank.py` | Test-data generator |
 | `migrations/` | sqlx migrations, applied automatically on startup |
 
@@ -138,6 +139,21 @@ and unzip the file into `data/raw/`.
 `GEN_ARGS="--customer-name-col customer --due-date-col due"`. A wrong column name prints
 the available ones. The generator won't overwrite existing outputs unless
 you pass `FORCE=1`, and the same `--seed` always produces the same files.
+
+### Frontend
+
+`web/` is a Vite + TypeScript + GSAP page that explains the pipeline and shows it live:
+a scroll story (illustrative lines moving through ingest, NATS, workers and Layers 1-3),
+a console that polls `/api/stats`, and a review queue from `/api/suggestions`.
+Accept and reject are disabled until the gateway has review endpoints.
+
+```sh
+make web                          # http://127.0.0.1:5173, proxies /api to 127.0.0.1:8080
+make web-build                    # typecheck and build into web/dist
+```
+
+It runs on localhost only. Set `GATEWAY_URL` to point the proxy elsewhere. All colours,
+fonts, spacing and motion values live in `web/src/styles/tokens.css`.
 
 Other targets: `make psql` (or `make psql Q='select …'`), `make logs`, `make tunnel`,
 `make down` (keeps volumes), `make check` (fmt, clippy, tests).
