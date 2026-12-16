@@ -492,3 +492,159 @@ function useNarrow() {
   }, []);
   return narrow;
 }
+
+/* ------------------------------------------------------- after the film */
+
+const SOFT = [0.22, 1, 0.36, 1] as const;
+const SEQUENCE: Variants = { exit: {}, shown: { transition: { staggerChildren: 0.09, delayChildren: 0.1 } } };
+const PIECE: Variants = {
+  exit: { opacity: 0, y: 18 },
+  shown: { opacity: 1, y: 0, transition: { duration: 0.9, ease: SOFT } },
+};
+const ROW: Variants = { exit: { y: "108%" }, shown: { y: "0%", transition: { duration: 1, ease: SOFT } } };
+
+const FACTS: readonly { title: string; value: string; Icon: LucideIcon }[] = [
+  { title: "Money", value: "Exact decimals at two places, every amount with its currency", Icon: Coins },
+  { title: "Trust", value: "Only Layer 1 is auto-accepted; everything else waits for review", Icon: ShieldCheck },
+  { title: "Delivery", value: "Stable message ids and upserts, safe to run twice", Icon: Repeat },
+  { title: "Audit", value: "Layer, rule, inputs and time — and for Claude, the tokens", Icon: ScrollText },
+];
+
+const LAYERS: readonly { name: string; glyph: string; color: string; text: string; rules: string[]; example: string }[] = [
+  {
+    name: "Exact",
+    glyph: "■",
+    color: "var(--layer-1-exact)",
+    text: "Amount, date window and normalised name. Proven, so posted automatically.",
+    rules: ["l1_exact_amount_name_date_ref", "l1_exact_amount_name_date"],
+    example: "NEFT/ACME PVT LTD/INV-1043 → INV-1043 · Δ 0.00",
+  },
+  {
+    name: "Fuzzy",
+    glyph: "◆",
+    color: "var(--layer-2-fuzzy)",
+    text: "Jaro-Winkler names, bank fees within tolerance, subset-sum for one payment over many invoices.",
+    rules: ["l2_exact_amount_fuzzy_name", "l2_fee_tolerance", "l2_subset_sum"],
+    example: "WIRE INITECH LT → INV-3307 · bank_fee 25.50",
+  },
+  {
+    name: "Agent",
+    glyph: "▲",
+    color: "var(--layer-3-agent)",
+    text: "Claude investigates what is left with three tools, then proposes. Its answer is checked before it is stored.",
+    rules: ["search_invoices", "open_items", "payer_context"],
+    example: "TRF HOOLI 4471 → INV-5520 · partial_payment · 0.72",
+  },
+  {
+    name: "Review",
+    glyph: "✓",
+    color: "var(--color-accent)",
+    text: "A person accepts or rejects each suggestion. Every decision is written to the audit log.",
+    rules: ["accept", "reject", "audit_log"],
+    example: "suggested → accepted · reviewer, note, time",
+  },
+];
+
+/** The custom property each sheet reads its colour from. */
+const sheetVars = (color: string) => ({ "--sheet-color": color }) as CSSProperties;
+
+/** How far layer `i` has risen into the frame at point `s` of the stage. */
+const risen = (s: number, i: number) => (i <= 0 ? 1 : gentle(clamp((s - (i - 1) - 0.22) / 0.6)));
+
+function Sheet({ step, i }: { step: MotionValue<number>; i: number }) {
+  const layer = LAYERS[i];
+  const last = i === LAYERS.length - 1;
+  const y = useTransform(step, (s) => `${((1 - risen(s, i)) * 100 - (last ? 0 : risen(s, i + 1) * 14)).toFixed(3)}%`);
+  const inner = useTransform(step, (s) => `${(-(1 - risen(s, i)) * 68).toFixed(3)}%`);
+  const shade = useTransform(step, (s) => (last ? 0 : risen(s, i + 1) * 0.55));
+  return (
+    <motion.div className="rg-sheet" style={{ ...sheetVars(layer.color), y, zIndex: i }}>
+      <motion.div className="rg-sheet-inner" style={{ y: inner }}>
+        <span className="rg-sheet-glyph" aria-hidden>
+          {layer.glyph}
+        </span>
+        <div className="rg-sheet-body">
+          <small>Layer {i < 3 ? i + 1 : "—"}</small>
+          <strong>{layer.name}</strong>
+          <ul>
+            {layer.rules.map((r) => (
+              <li key={r}>{r}</li>
+            ))}
+          </ul>
+          <code>{layer.example}</code>
+        </div>
+      </motion.div>
+      <motion.span className="rg-sheet-shade" style={{ opacity: shade }} aria-hidden />
+    </motion.div>
+  );
+}
+
+function Layers({ onJump }: { onJump: (e: MouseEvent<HTMLAnchorElement>, id: string) => void }) {
+  const segment = useRef<HTMLDivElement>(null);
+  const { scrollYProgress: run } = useScroll({ target: segment, offset: ["start start", "end end"] });
+  const { scrollYProgress: arrival } = useScroll({ target: segment, offset: ["start end", "start start"] });
+  const soft = useSpring(run, { stiffness: 170, damping: 32, mass: 0.4, restDelta: 0.0004 });
+  const step = useTransform(soft, (v) => v * (LAYERS.length - 1));
+  const size = useTransform(arrival, [0, 1], [0.9, 1]);
+  const [active, setActive] = useState(0);
+  useMotionValueEvent(step, "change", (s) => {
+    const n = Math.min(LAYERS.length - 1, Math.max(0, Math.floor(s + 0.48)));
+    setActive((old) => (old === n ? old : n));
+  });
+  return (
+    <div className="rg-layers" id={ANCHOR_LAYERS} tabIndex={-1} ref={segment}>
+      <div className="rg-layers-stage">
+        <motion.div className="rg-pane" style={{ scale: size }}>
+          {LAYERS.map((l, i) => (
+            <Sheet key={l.name} step={step} i={i} />
+          ))}
+        </motion.div>
+        <motion.div className="rg-index" variants={SEQUENCE} initial="exit" whileInView="shown" viewport={{ once: true, margin: "0px 0px -20% 0px" }}>
+          <motion.span className="rg-small rg-dim" variants={PIECE}>
+            The layers
+          </motion.span>
+          <motion.ol className="rg-names" variants={SEQUENCE}>
+            {LAYERS.map((l, i) => (
+              <motion.li key={l.name} className="rg-name" data-on={active === i} aria-current={active === i ? "step" : undefined} variants={PIECE}>
+                <small>0{i + 1}</small>
+                {l.name}
+              </motion.li>
+            ))}
+          </motion.ol>
+          <motion.div className="rg-description" variants={PIECE} aria-live="polite">
+            {LAYERS.map((l, i) => (
+              <p key={l.name} data-on={active === i} aria-hidden={active !== i}>
+                {l.text}
+              </p>
+            ))}
+          </motion.div>
+          <motion.a className="rg-request" href="#review" variants={PIECE} onClick={(e) => onJump(e, "review")}>
+            <span className="rg-request-word">
+              <span>Open the review queue</span>
+              <span aria-hidden>Open the review queue</span>
+            </span>
+            <ArrowRight size={16} strokeWidth={1.6} aria-hidden />
+          </motion.a>
+        </motion.div>
+      </div>
+    </div>
+  );
+}
+
+/** The four layers as a plain list, for reduced motion. */
+const LayerStills = () => (
+  <div className="rg-stills" id={ANCHOR_LAYERS} tabIndex={-1}>
+    {LAYERS.map((l) => (
+      <figure key={l.name} style={sheetVars(l.color)}>
+        <span className="rg-sheet-glyph" aria-hidden>
+          {l.glyph}
+        </span>
+        <figcaption>
+          <b>{l.name}</b>
+          <p>{l.text}</p>
+          <code>{l.example}</code>
+        </figcaption>
+      </figure>
+    ))}
+  </div>
+);
