@@ -414,3 +414,200 @@
 .recon-hero a:focus-visible { outline: 1px solid var(--color-focus); outline-offset: 6px; }
 .recon-hero [tabindex="-1"]:focus { outline: none; }
 @keyframes rg-turn { to { transform: rotate(360deg); } }
+
+/* After the film: the quiet block, then the layers. */
+.recon-hero .rg-after { position: relative; }
+.recon-hero .rg-after > .rg-grain { z-index: 3; }
+.recon-hero .rg-next {
+  position: relative;
+  padding: clamp(150px, 28svh, 320px) var(--rg-edge) clamp(130px, 22svh, 260px);
+}
+.recon-hero .rg-next-head {
+  display: grid;
+  grid-template-columns: minmax(0, 6fr) minmax(0, 4fr);
+  gap: 0 clamp(32px, 6vw, 120px);
+  align-items: end;
+  max-width: 1320px;
+}
+.recon-hero .rg-next-head > .rg-small {
+  grid-column: 1 / -1;
+  margin-bottom: 26px;
+}
+.recon-hero .rg-next-sentence {
+  margin: 0;
+  font: 400 clamp(38px, 4.2vw, 76px) / 1.05 var(--font-display);
+  letter-spacing: -0.015em;
+}
+.recon-hero .rg-next-text {
+  margin: 0 0 0.5em;
+  max-width: 36ch;
+  font-size: 16px;
+  line-height: 1.65;
+  color: var(--color-text-muted);
+}
+.recon-hero .rg-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 56px clamp(28px, 4vw, 80px);
+  max-width: 1320px;
+  margin: clamp(110px, 18svh, 220px) 0 0;
+}
+.recon-hero .rg-fact { display: grid; align-content: start; gap: 10px; }
+.recon-hero .rg-fact svg {
+  display: block;
+  margin-bottom: 14px;
+  color: var(--color-text-muted);
+  transition: color 0.4s ease, transform 0.6s var(--rg-ease);
+}
+.recon-hero .rg-fact dd {
+  margin: 0;
+  max-width: 26ch;
+  font-size: clamp(16px, 1.15vw, 19px);
+  line-height: 1.45;
+  color: var(--color-text-muted);
+  transition: color 0.4s ease;
+}
+.recon-hero .rg-fact:hover svg { color: var(--color-accent); transform: translateY(-3px); }
+.recon-hero .rg-fact:hover dd { color: var(--color-text); }
+
+.recon-hero .rg-layers { position: relative; height: calc(100svh + 3 * 85svh); }
+.recon-hero .rg-layers-stage {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+  gap: clamp(32px, 5vw, 104px);
+  align-items: center;
+  padding: clamp(72px, 10svh, 112px) var(--rg-edge) clamp(28px, 7svh, 88px);
+}
+.recon-hero .rg-pane {
+  position: relative;
+  height: min(70svh, 48vw);
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--color-surface);
+  transform-origin: 50% 60%;
+}
+.recon-hero .rg-sheet {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  will-change: transform;
+  border-top: 1px solid var(--sheet-color);
+  background: radial-gradient(120% 90% at 85% 10%, color-mix(in oklab, var(--sheet-color) 22%, var(--color-surface)) 0%, var(--color-surface) 60%);
+}
+.recon-hero .rg-sheet-inner {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: end;
+  gap: clamp(20px, 3vw, 56px);
+  padding: clamp(24px, 4vw, 64px);
+}
+.recon-hero .rg-sheet-glyph {
+  font-size: clamp(96px, 14vw, 240px);
+  line-height: 0.8;
+  color: transparent;
+  -webkit-text-stroke: 1.5px var(--sheet-color);
+}
+.recon-hero .rg-sheet-body small {
+  font: 550 11px var(--font-ui);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+.recon-hero .rg-sheet-body strong {
+  display: block;
+  margin: 6px 0 18px;
+  font: 400 clamp(40px, 4vw, 72px) / 1 var(--font-display);
+}
+.recon-hero .rg-sheet-body ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
+}
+.recon-hero .rg-sheet-body li {
+  padding: 3px 10px;
+  border: 1px solid var(--sheet-color);
+  border-radius: 999px;
+  font: 400 12px var(--font-mono);
+  color: var(--sheet-color);
+}
+.recon-hero code {
+  font: 400 clamp(12px, 0.9vw, 14px) var(--font-mono);
+  color: var(--color-text-muted);
+}
+.recon-hero .rg-sheet-shade {
+  position: absolute;
+  inset: 0;
+  background: var(--color-bg);
+  opacity: 0;
+}
+.recon-hero .rg-names {
+  display: grid;
+  gap: 2px;
+  margin: 30px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.recon-hero .rg-name {
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+  font: 400 clamp(36px, 3.4vw, 62px) / 1.12 var(--font-display);
+  color: color-mix(in oklab, var(--color-text) 22%, transparent);
+  transition: color 0.7s ease;
+}
+.recon-hero .rg-name small {
+  min-width: 2.2em;
+  font: 550 11px var(--font-ui);
+  letter-spacing: 0.16em;
+}
+.recon-hero .rg-name[data-on="true"] { color: var(--color-text); }
+.recon-hero .rg-description {
+  display: grid;
+  max-width: 34ch;
+  margin-top: clamp(26px, 4.5svh, 48px);
+}
+.recon-hero .rg-description p {
+  grid-area: 1 / 1;
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+  opacity: 0;
+  transform: translate3d(0, 10px, 0);
+  transition: opacity 0.45s ease, transform 0.8s var(--rg-ease);
+}
+.recon-hero .rg-description p[data-on="true"] {
+  opacity: 1;
+  transform: none;
+  transition-delay: 0.12s;
+}
+.recon-hero .rg-request {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: clamp(34px, 6svh, 64px);
+  padding: 14px 20px 14px 22px;
+  border-radius: 8px;
+  background: var(--color-accent);
+  color: var(--color-bg);
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+}
+.recon-hero .rg-request-word { display: grid; overflow: hidden; height: 1.3em; line-height: 1.3; }
+.recon-hero .rg-request-word span { grid-area: 1 / 1; transition: transform 0.55s var(--rg-ease); }
+.recon-hero .rg-request-word span + span { transform: translateY(110%); }
+.recon-hero .rg-request:hover .rg-request-word span:first-child,
+.recon-hero .rg-request:focus-visible .rg-request-word span:first-child { transform: translateY(-110%); }
+.recon-hero .rg-request:hover .rg-request-word span + span,
+.recon-hero .rg-request:focus-visible .rg-request-word span + span { transform: none; }
+.recon-hero .rg-request svg { transition: transform 0.5s var(--rg-ease); }
+.recon-hero .rg-request:hover svg { transform: translateX(3px); }
