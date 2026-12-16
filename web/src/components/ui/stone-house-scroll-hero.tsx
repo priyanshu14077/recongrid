@@ -1284,3 +1284,659 @@ const STILE = `
   .stone-house .sh-request-word span { transition: none; }
 }
 `;
+
+/** Plain noise, one grain per device pixel, as a data URL for a tile. */
+const grainTile = () => {
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  const side = Math.round(96 * dpr);
+  const c = document.createElement("canvas");
+  c.width = side;
+  c.height = side;
+  const g = c.getContext("2d");
+  if (!g) return null;
+  const image = g.createImageData(side, side);
+  const d = image.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const bright = Math.random() < 0.5;
+    const v = bright ? 255 : 0;
+    d[i] = v;
+    d[i + 1] = v;
+    d[i + 2] = v;
+    d[i + 3] = Math.round(Math.random() * (bright ? 16 : 22));
+  }
+  g.putImageData(image, 0, 0);
+  return { url: c.toDataURL("image/png"), size: side / dpr };
+};
+
+export function StoneHouseScrollHero() {
+  const calm = useReducedMotion() ?? false;
+  const ringId = useId().replace(/:/g, "");
+  const segment = useRef<HTMLDivElement>(null);
+  const frameBox = useRef<HTMLDivElement>(null);
+  const film = useRef<HTMLVideoElement>(null);
+  const exposure = useRef<HTMLDivElement>(null);
+  const handover = useRef<HTMLDivElement>(null);
+  const grain = useRef<HTMLDivElement>(null);
+  const grainAfter = useRef<HTMLDivElement>(null);
+  const parts = useRef<Partial<Record<Name, HTMLElement | null>>>({});
+  const soundButton = useRef<HTMLButtonElement>(null);
+  const stairs = useRef<HTMLDivElement>(null);
+  const title = useRef<HTMLParagraphElement>(null);
+  /** The three words at the glass wall, which follow their mullions. */
+  const words = useRef<(HTMLElement | null)[]>([]);
+  const anlage = useRef<Anlage | null>(null);
+  const [sound, setSound] = useState(false);
+  /** Whether the sound has been switched on at least once. */
+  const heard = useRef(false);
+
+  const toggleSound = () => {
+    if (!anlage.current) anlage.current = buildSound();
+    const fresh = !sound;
+    if (fresh) heard.current = true;
+    anlage.current?.toggle(fresh);
+    setSound(fresh);
+  };
+  useEffect(() => () => anlage.current?.close(), []);
+  const hold = (name: Name) => (el: HTMLElement | null) => {
+    parts.current[name] = el;
+  };
+  const setWord = (i: number, name: Name) => (el: HTMLElement | null) => {
+    parts.current[name] = el;
+    words.current[i] = el;
+  };
+
+  // One tile for the film and the page after it, so the grain runs on
+  // across the join without a change of texture.
+  useEffect(() => {
+    const tile = grainTile();
+    if (!tile) return;
+    for (const k of [grain.current, grainAfter.current]) {
+      if (!k) continue;
+      k.style.backgroundImage = `url(${tile.url})`;
+      k.style.backgroundSize = `${tile.size}px ${tile.size}px`;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (calm) return;
+    const el = segment.current;
+    const image = frameBox.current;
+    const v = film.current;
+    const dark = exposure.current;
+    const fuss = handover.current;
+    if (!el || !image || !v || !dark || !fuss) return;
+    const narrow = window.matchMedia("(max-width: 767px)");
+    const column = window.matchMedia(COLUMN);
+
+    /* The decoder is woken at once, not when the first frame has arrived: a
+       phone does not fetch a video nobody has asked to play (iOS ignores
+       preload), so waiting for that frame waits for ever and the film stays
+       black or frozen. A muted, inline video may be started without a touch,
+       so it is started and stopped straight away, which is enough for the
+       browser to load it and to show the frame a seek asks for. The muted
+       flag is set on the element as well as the attribute, because React
+       only sets the property and some browsers check the attribute. Where a
+       phone refuses even that (in power saving), the first touch on the page
+       does it; a touch that ends a scroll counts. */
+    let kicked = false;
+    const wake = () => {
+      if (kicked) return;
+      v.muted = true;
+      v.defaultMuted = true;
+      v.setAttribute("muted", "");
+      const run = v.play();
+      if (!run) return;
+      run
+        .then(() => {
+          kicked = true;
+          v.pause();
+        })
+        .catch(() => {});
+    };
+    wake();
+    window.addEventListener("touchend", wake, { passive: true });
+    window.addEventListener("pointerup", wake, { passive: true });
+
+    /* Styles are written only when they change. Most frames nothing has
+       moved, and a style written is a style the browser has to look at. */
+    const last = new Map<HTMLElement, Record<string, string>>();
+    const write = (target: HTMLElement, property: string, value: string) => {
+      let alt = last.get(target);
+      if (!alt) last.set(target, (alt = {}));
+      if (alt[property] === value) return;
+      alt[property] = value;
+      target.style.setProperty(property, value);
+    };
+
+    // The lines of each block, found once. They rise out of their masks one
+    // after the other; the block around them only fades.
+    const rows = new Map<Name, HTMLElement[]>();
+    for (const name of Object.keys(BEATS) as Name[]) {
+      const block = parts.current[name];
+      if (block) rows.set(name, [...block.querySelectorAll<HTMLElement>(".sh-zi")]);
+    }
+
+    const set = (name: Name, p: number) => {
+      const target = parts.current[name];
+      if (!target) return;
+      let visibility = 0;
+      let enter = 0;
+      let exit = 0;
+      let windowPane: WindowPane | null = null;
+      for (const f of BEATS[name] as readonly WindowPane[]) {
+        const e = gentle(clamp((p - f.enter[0]) / (f.enter[1] - f.enter[0])));
+        const a = f.exit ? gentle(clamp((p - f.exit[0]) / (f.exit[1] - f.exit[0]))) : 0;
+        const s = e * (1 - a);
+        if (s >= visibility || !windowPane) {
+          visibility = s;
+          enter = e;
+          exit = a;
+          windowPane = f;
+        }
+      }
+      const damping = DAMPING[name];
+      const opaque = visibility * (damping ? curve(damping, p) : 1);
+      const lines = rows.get(name);
+      if (lines?.length && windowPane) {
+        const f = windowPane;
+        /* In: each line rises out of its mask, one after the other. Out:
+           the lines stay where they are and the block only fades, lifting
+           eight pixels and softening by a pixel and a half. Pushed back
+           through their masks they looked pulled away. */
+        lines.forEach((z, j) => {
+          const e = gentle(clamp((p - f.enter[0] - j * STAGGER) / (f.enter[1] - f.enter[0])));
+          write(z, "transform", `translate3d(0, ${((1 - e) * 108).toFixed(2)}%, 0)`);
+        });
+        write(target, "opacity", opaque.toFixed(3));
+        write(target, "transform", `translate3d(0, ${(-exit * 8).toFixed(2)}px, 0)`);
+        write(
+          target,
+          "filter",
+          exit < 0.02 || opaque < 0.002 ? "none" : `blur(${(exit * 1.5).toFixed(2)}px)`,
+        );
+        return;
+      }
+      // In from 14 px below, out 8 px upwards; never further than that.
+      const y = (1 - enter) * 14 - exit * 8;
+      const blur = (1 - enter) * 3.5 + exit * 1.5;
+      write(target, "opacity", opaque.toFixed(3));
+      write(target, "transform", `translate3d(0, ${y.toFixed(2)}px, 0)`);
+      write(
+        target,
+        "filter",
+        blur < 0.02 || visibility < 0.002 ? "none" : `blur(${blur.toFixed(2)}px)`,
+      );
+      if (INTERACTIVE.has(name))
+        write(target, "visibility", visibility < 0.02 ? "hidden" : "visible");
+    };
+
+    let frame = 0;
+    let running = false;
+    let erst = true;
+    let actual = 0;
+    let doorReady = true;
+    let lastDoor = Number.POSITIVE_INFINITY;
+    let lastTime = 0;
+    const beat = (current: number) => {
+      if (!running) return;
+      frame = requestAnimationFrame(beat);
+      /* An eighth of the gap per sixtieth of a second, whatever the refresh
+         rate; per frame it would run twice as fast at 120 Hz. Capped, so the
+         first frame after a pause does not jump. */
+      const dt = lastTime ? Math.min(64, current - lastTime) : 16.7;
+      lastTime = current;
+      const follow = 1 - Math.pow(1 - 0.12, dt / 16.7);
+
+      // Geometry first, once, before anything is written.
+      const high = image.clientHeight;
+      const r = el.getBoundingClientRect();
+      const range = Math.max(1, r.height - high);
+      const travel = -r.top;
+      const goal = clamp(travel / range);
+      if (erst) {
+        actual = goal;
+        erst = false;
+      }
+      actual += (goal - actual) * follow;
+      if (Math.abs(goal - actual) < 0.0003) actual = goal;
+      const p = actual;
+      const wide = image.clientWidth;
+      const filmWide = Math.max(wide, (high * 16) / 9);
+      const filmHigh = Math.max(high, wide * 0.5625);
+      // Where the last line stands in the frame, read only near the end.
+      const open = stairs.current;
+      let openTop = 0;
+      let openBottom = 0;
+      if (open && p > 0.8) {
+        const a = open.getBoundingClientRect();
+        const b = image.getBoundingClientRect();
+        openTop = a.top - b.top;
+        openBottom = a.bottom - b.top;
+      }
+
+      /* Rounded to the middle of a frame, so a seek lands on that frame and
+         not on the edge of the one before it; asked for only when that is a
+         different frame from the one on screen. */
+      const time = Math.min(filmTime(p), HALT);
+      const imageTime = Math.min((Math.floor(fileImage(time)) + 0.5) / FRAME_RATE, HALT_FILE);
+      if (v.readyState >= 1 && !v.seeking && Math.abs(v.currentTime - imageTime) > 0.04) {
+        v.currentTime = imageTime;
+      }
+      /* The doors sound once, when the film crosses the moment they start to
+         move going forwards. Scrolling back well before it arms it again. */
+      if (doorReady && time >= DOOR_TIME && lastDoor < DOOR_TIME) {
+        anlage.current?.door();
+        doorReady = false;
+      }
+      if (time < DOOR_TIME - 0.5) doorReady = true;
+      lastDoor = time;
+
+      /* The held frame keeps coming closer by two percent, and by half a
+         percent more while it leaves. */
+      const halt = gentle(clamp((p - 0.96) / 0.04));
+      const walk = clamp((travel - range) / high);
+      const scale = 1 + 0.02 * halt + 0.005 * walk;
+      write(
+        v,
+        "transform",
+        `translate3d(0, ${(-4 * halt).toFixed(2)}px, 0) scale(${scale.toFixed(4)})`,
+      );
+
+      const coverage = narrow.matches
+        ? curve(EXPOSURE_NARROW, p)
+        : Math.max(curve(EXPOSURE, p), column.matches ? curve(EXPOSURE_COLUMN, p) : 0);
+      write(dark, "opacity", coverage.toFixed(3));
+      /* The foot turns into the page from raw geometry, not from the eased
+         value: an eased fade lags a fast flick, and the lagging edge of the
+         picture would come into view unfaded. */
+      write(
+        fuss,
+        "opacity",
+        gentle(clamp((travel - (range - high * 0.6)) / (high * 0.6))).toFixed(3),
+      );
+
+      for (const name of Object.keys(BEATS) as Name[]) set(name, p);
+
+      /* The words at the glass wall ride with their mullions until the
+         camera has come to rest; in the column at the foot they stand. */
+      const inColumn = column.matches;
+      words.current.forEach((w, i) => {
+        if (!w) return;
+        const dx = inColumn ? 0 : postOffset(time, (i + 1) as 1 | 2 | 3) * filmWide;
+        write(w, "translate", inColumn ? "none" : `${dx.toFixed(1)}px 0`);
+      });
+
+      /* The last line is cut off where the pool's edge is on screen, so
+         only what stands above the water shows, and it rises from just
+         under where the edge was when the stretch began. The edge sinks as
+         the camera comes over it and the line comes up to meet it; once
+         the edge has passed below, the cut is dropped. */
+      const tit = title.current;
+      if (open && tit) {
+        if (p <= 0.8) {
+          write(open, "opacity", "0");
+        } else {
+          const top = (high - filmHigh) / 2;
+          const edge = top + edgeAt(time) * filmHigh;
+          const deep = Math.max(0, top + EDGE_AT_START * filmHigh - openTop + 6);
+          const rise = gentle(clamp((p - STAIRS[0]) / (STAIRS[1] - STAIRS[0])));
+          write(tit, "transform", `translate3d(0, ${(deep * (1 - rise)).toFixed(2)}px, 0)`);
+          write(
+            open,
+            "clip-path",
+            edge > openBottom + 40
+              ? "none"
+              : `inset(-40% -12% ${(openBottom - edge).toFixed(1)}px -12%)`,
+          );
+          write(open, "opacity", "1");
+        }
+      }
+
+      /* The small switch keeps out of the first frame, where the large
+         invitation already asks: it comes once the sound has been switched
+         on, or once the invitation has gone with the opening line, so the
+         sound can still be found later. */
+      const tk = soundButton.current;
+      if (tk) {
+        const present = heard.current || p > 0.175;
+        if (tk.dataset.present !== String(present)) tk.dataset.present = String(present);
+        const bright = toneLight(time, wide < high);
+        write(tk, "color", bright ? "var(--sh-bright)" : "var(--sh-ink)");
+      }
+      anlage.current?.set({
+        birds: curve(KLANG.birds, time),
+        wald: curve(KLANG.wald, time),
+        surf: curve(KLANG.surf, time),
+        water: curve(KLANG.water, time),
+        room: curve(KLANG.room, time),
+        muffled: curve(KLANG.muffled, time),
+      });
+    };
+
+    /* The loop runs only while the stretch is within a third of a window of
+       the screen; further away it reads nothing and writes nothing. */
+    // The sound goes quiet with the loop: scrolled away or in a hidden tab.
+    let inImage = false;
+    const audible = () => anlage.current?.setVisible(inImage && !document.hidden);
+    const start = () => {
+      if (running) return;
+      running = true;
+      lastTime = 0;
+      frame = requestAnimationFrame(beat);
+    };
+    const pause = () => {
+      running = false;
+      cancelAnimationFrame(frame);
+    };
+    const awake = new IntersectionObserver(
+      ([entry]) => {
+        inImage = !!entry?.isIntersecting;
+        if (inImage) start();
+        else pause();
+        audible();
+      },
+      { rootMargin: "35% 0px" },
+    );
+    awake.observe(el);
+    document.addEventListener("visibilitychange", audible);
+    return () => {
+      awake.disconnect();
+      document.removeEventListener("visibilitychange", audible);
+      window.removeEventListener("touchend", wake);
+      window.removeEventListener("pointerup", wake);
+      pause();
+    };
+  }, [calm]);
+
+  /* Real anchors, so they work without script and can be opened in a new
+     tab; with script the page glides there instead of jumping. */
+  const springe = (e: MouseEvent<HTMLAnchorElement>, id: string) => {
+    const target = document.getElementById(id);
+    if (!target) return;
+    e.preventDefault();
+    target.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+    target.focus({ preventScroll: true });
+  };
+
+  const cta = (
+    <div
+      className="sh-cta"
+      ref={hold("cta")}
+      style={calm ? undefined : { opacity: 0, visibility: "hidden" }}
+    >
+      <a
+        href={`#${ANCHOR_DETAILS}`}
+        aria-label="See how it reconciles"
+        onClick={(e) => springe(e, ANCHOR_DETAILS)}
+      >
+        <svg className="sh-ring" viewBox="0 0 100 100" aria-hidden>
+          <defs>
+            <path id={ringId} d="M 50,50 m -39,0 a 39,39 0 1,1 78,0 a 39,39 0 1,1 -78,0" />
+          </defs>
+          <text>
+            <textPath href={`#${ringId}`} textLength={243} lengthAdjust="spacing">
+              How it reconciles · How it reconciles ·
+            </textPath>
+          </text>
+        </svg>
+        <ArrowDownRight className="sh-arrow" size={22} strokeWidth={1.25} aria-hidden />
+      </a>
+    </div>
+  );
+
+  return (
+    <section className={`stone-house${calm ? " sh-calm" : ""}`} aria-label="recongrid">
+      <style>{STILE}</style>
+
+      <div className="sh-segment" ref={segment}>
+        <div className="sh-frame" ref={frameBox}>
+          {calm ? (
+            <img
+              className="sh-film"
+              src={POSTER}
+              alt="Two steep green peaks rising from the sea at dusk, seen from a forested ridge"
+            />
+          ) : (
+            <video
+              ref={film}
+              className="sh-film"
+              preload="auto"
+              poster={FIRST_IMAGE}
+              muted
+              playsInline
+              disablePictureInPicture
+              aria-label="A camera flight over a forested ridge above the sea, up stone steps onto a terrace, through a house with a deep timber roof and glass walls, and out over an infinity pool towards two steep peaks"
+            >
+              <source src={FILM_MP4} type='video/mp4; codecs="avc1.640032"' />
+              <source src={FILM_WEBM} type="video/webm" />
+            </video>
+          )}
+          <div className="sh-exposure" ref={exposure} aria-hidden />
+          <div className="sh-handover" ref={handover} aria-hidden />
+          <div className="sh-grain" ref={grain} aria-hidden />
+
+          <span
+            className="sh-part sh-private sh-ink sh-small"
+            ref={hold("privateNote")}
+            style={calm ? undefined : { opacity: 0 }}
+          >
+            Bank ↔ ledger reconciliation
+          </span>
+          {!calm && (
+            <button
+              type="button"
+              ref={soundButton}
+              className="sh-sound"
+              data-present="false"
+              aria-pressed={sound}
+              onClick={toggleSound}
+            >
+              {sound ? (
+                <Volume2 size={14} strokeWidth={1.5} aria-hidden />
+              ) : (
+                <VolumeX size={14} strokeWidth={1.5} aria-hidden />
+              )}
+              <span>{sound ? "Sound on" : "Sound off"}</span>
+            </button>
+          )}
+          {!calm && (
+            <div
+              className="sh-part sh-right sh-bottom sh-light sh-invitation"
+              ref={hold("invitation")}
+              style={{ "--xr": 0.052, "--yb": 0.085 } as CSSProperties}
+            >
+              <button
+                type="button"
+                className="sh-invite"
+                aria-pressed={sound}
+                onClick={toggleSound}
+              >
+                <span className="sh-waves" data-on={sound} aria-hidden>
+                  <i />
+                  <i />
+                  <i />
+                  <i />
+                  <i />
+                </span>
+                <span>
+                  <small>{sound ? "Sound on" : "Best with sound"}</small>
+                  <span className="sh-invite-word">
+                    {sound ? "Now scroll slowly" : "Turn the sound on"}
+                  </span>
+                </span>
+              </button>
+            </div>
+          )}
+          <span
+            className="sh-part sh-place sh-ink sh-small"
+            ref={hold("place")}
+            style={calm ? undefined : { opacity: 0 }}
+          >
+            {PLACE}
+          </span>
+
+          {calm ? (
+            <div
+              className="sh-part sh-right sh-bottom sh-light"
+              style={{ "--xr": 0.052, "--yb": 0.1 } as CSSProperties}
+            >
+              <div className="sh-end">
+                <div>
+                  <p className="sh-serif sh-end-sentence">
+                    Every payment,
+                    <br />
+                    accounted for.
+                  </p>
+                </div>
+                {cta}
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Place: low on the left, on the dark of the slope, under the
+                  sea and clear of the house and the peaks. */}
+              <div
+                className="sh-part sh-one sh-left sh-bottom sh-light"
+                ref={hold("one")}
+                style={{ "--x": 0.052, "--yb": 0.085, opacity: 0 } as CSSProperties}
+              >
+                <p>
+                  <Rows rows={["Every payment,", "accounted for."]} />
+                </p>
+              </div>
+
+              {/* Stone: in the dark under the roof, right of the steps it
+                  talks about. That dark holds for the whole stretch the
+                  camera takes up the steps. */}
+              <div
+                className="sh-part sh-left sh-top sh-light"
+                style={{ "--x": 0.62, "--y": 0.25 } as CSSProperties}
+              >
+                <span className="sh-small" ref={hold("stoneNumber")} style={{ opacity: 0 }}>
+                  <b>01</b> / Ingest
+                </span>
+                <p className="sh-sentence" ref={hold("stoneSentence")} style={{ opacity: 0 }}>
+                  <Rows rows={["Every line.", "Every invoice.", "Upserted once."]} />
+                </p>
+                <span
+                  className="sh-small sh-note"
+                  ref={hold("stoneNote")}
+                  style={{ opacity: 0, marginTop: 18 }}
+                >
+                  Postgres · NATS JetStream
+                </span>
+              </div>
+
+              {/* Shade: the stretch under the roof is left to the
+                  architecture. Only a small label on the underside of the
+                  roof, on the axis the camera travels along, between the
+                  two rows of downlights. */}
+              <div
+                className="sh-part sh-left sh-top sh-light sh-achse"
+                ref={hold("shadow")}
+                style={{ "--x": 0.507, "--y": 0.042, opacity: 0 } as CSSProperties}
+              >
+                <span className="sh-small">
+                  <b>02</b> / Workers
+                </span>
+              </div>
+
+              {/* At the glass wall the camera nearly stops, and the frame
+                  holds all three at once: the terrace, the roof, the view.
+                  So do the words, which gather there into one row across
+                  the sky, one to a pane: the heading in the first, then
+                  each word hanging just right of a mullion. */}
+              <div
+                className="sh-part sh-left sh-top sh-ink sh-row sh-wk"
+                ref={hold("wordHead")}
+                style={{ "--x": 0.04, "--y": 0.165, opacity: 0 } as CSSProperties}
+              >
+                <span className="sh-small">
+                  <b>03</b> / Layers
+                </span>
+              </div>
+              <div
+                className="sh-part sh-word sh-left sh-frei sh-top sh-ink sh-row sh-w1"
+                ref={setWord(0, "wordStone")}
+                style={{ "--x": 0.25, "--y": 0.165, opacity: 0 } as CSSProperties}
+              >
+                <strong>
+                  <Rows rows={["Exact"]} />
+                </strong>
+                <span className="sh-small">Auto-accepted</span>
+              </div>
+              <div
+                className="sh-part sh-word sh-left sh-frei sh-top sh-ink sh-row sh-w2"
+                ref={setWord(1, "wordShadow")}
+                style={{ "--x": 0.525, "--y": 0.165, opacity: 0 } as CSSProperties}
+              >
+                <strong>
+                  <Rows rows={["Fuzzy"]} />
+                </strong>
+                <span className="sh-small">Name · fee · sum</span>
+              </div>
+              <div
+                className="sh-part sh-word sh-left sh-frei sh-top sh-ink sh-row sh-w3"
+                ref={setWord(2, "wordAir")}
+                style={{ "--x": 0.794, "--y": 0.165, opacity: 0 } as CSSProperties}
+              >
+                <strong>
+                  <Rows rows={["Agent"]} />
+                </strong>
+                <span className="sh-small">Claude proposes</span>
+              </div>
+
+              {/* Light: on the water, which is where the light is. */}
+              <div
+                className="sh-part sh-left sh-bottom sh-light"
+                ref={hold("light")}
+                style={{ "--x": 0.052, "--yb": 0.06, opacity: 0 } as CSSProperties}
+              >
+                <span className="sh-small">
+                  <b>04</b> / Review
+                </span>
+                <p className="sh-serif sh-light-sentence">
+                  <Rows rows={["Claude proposes.", "People decide."]} />
+                </p>
+              </div>
+
+              {/* The held frame: low on the right, on the forest, which is
+                  also where the page continues. The last line stands behind
+                  the pool's edge and rises from behind it as the camera
+                  comes over the water; the rest follows once it is up. */}
+              <div
+                className="sh-part sh-right sh-bottom sh-light"
+                style={{ "--xr": 0.052, "--yb": 0.1 } as CSSProperties}
+              >
+                <div className="sh-end">
+                  <div>
+                    <span className="sh-small" ref={hold("endPlace")} style={{ opacity: 0 }}>
+                      {PLACE_SHORT}
+                    </span>
+                    <div className="sh-stairs" ref={stairs}>
+                      <p className="sh-serif sh-end-sentence" ref={title}>
+                        Built to
+                        <br />
+                        balance.
+                      </p>
+                    </div>
+                    <p className="sh-end-text" ref={hold("endText")} style={{ opacity: 0 }}>
+                      Sum of bank = sum of ledger, or the gap is tagged.
+                    </p>
+                  </div>
+                  {cta}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* The recongrid story follows directly; this keeps the seam cover and
+          carries the grain a little way past the join. */}
+      <div className="sh-after" aria-hidden>
+        <div className="sh-grain" ref={grainAfter} style={{ height: "40svh" }} />
+      </div>
+    </section>
+  );
+}
