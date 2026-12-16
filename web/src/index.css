@@ -1,0 +1,20 @@
+@import "tailwindcss";
+@import "./styles/tokens.css";
+@import "./styles/app.css";
+
+/* Expose the design tokens to Tailwind utilities (bg-surface, text-muted, …). */
+@theme inline {
+  --color-bg: var(--color-bg);
+  --color-surface: var(--color-surface);
+  --color-raised: var(--color-surface-raised);
+  --color-line: var(--color-border);
+  --color-fg: var(--color-text);
+  --color-muted: var(--color-text-muted);
+  --color-accent: var(--color-accent);
+  --color-l1: var(--layer-1-exact);
+  --color-l2: var(--layer-2-fuzzy);
+  --color-l3: var(--layer-3-agent);
+  --font-sans: var(--font-ui);
+  --font-serif: var(--font-display);
+  --font-mono: var(--font-mono);
+}
