@@ -392,3 +392,54 @@ function Link({ p, g, i, doc, size }: { p: MotionValue<number>; g: Geometry; i: 
     />
   );
 }
+
+/** The last rail stage the playhead has reached, or -1 before the first. */
+const railIndex = (v: number) => RAIL.reduce((n, r, i) => (v >= r.from ? i : n), -1);
+
+function Rail({ p }: { p: MotionValue<number> }) {
+  const opacity = useTransform(p, (v) => ramp(v, 0.14, 0.2));
+  const [active, setActive] = useState(() => railIndex(p.get()));
+  useMotionValueEvent(p, "change", (v) => {
+    const n = railIndex(v);
+    setActive((old) => (old === n ? old : n));
+  });
+  return (
+    <motion.ol className="rg-rail" style={{ opacity }} aria-label="Pipeline stages">
+      {RAIL.map((r, i) => (
+        <li key={r.name} data-on={i === active} data-past={i < active} aria-current={i === active ? "step" : undefined}>
+          <small>0{i + 1}</small>
+          {r.name}
+        </li>
+      ))}
+    </motion.ol>
+  );
+}
+
+function TraceStep({ p, step }: { p: MotionValue<number>; step: (typeof TRACE)[number] }) {
+  const opacity = useTransform(p, (v) => ramp(v, step.at, step.at + 0.015));
+  const x = useTransform(p, (v) => (1 - ramp(v, step.at, step.at + 0.015)) * 10);
+  return (
+    <motion.li style={{ opacity, x }}>
+      <span className="rg-tool">{step.tool}</span>
+      <span>{step.text}</span>
+    </motion.li>
+  );
+}
+
+function AgentPanel({ p }: { p: MotionValue<number> }) {
+  const opacity = useTransform(p, (v) => ramp(v, 0.655, 0.68) * (1 - ramp(v, 0.79, 0.82)));
+  const scale = useTransform(p, (v) => 0.96 + 0.04 * ramp(v, 0.655, 0.68));
+  return (
+    <motion.div className="rg-agent" style={{ opacity, scale }} aria-hidden>
+      <div className="rg-agent-head">
+        <span className="rg-glyph">▲</span> claude · investigating <b>TRF HOOLI 4471</b>
+      </div>
+      <ol>
+        {TRACE.map((t) => (
+          <TraceStep key={t.tool} p={p} step={t} />
+        ))}
+      </ol>
+      <p className="rg-agent-foot">Stored as suggested. Never posted.</p>
+    </motion.div>
+  );
+}
