@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { motion } from "framer-motion";
-import { api, type Suggestion } from "@/api";
+import { api, describeError, type Suggestion } from "@/api";
 import { confidencePct, layerColor, layerGlyph, money } from "@/format";
 
 function Chip({ text, color, glyph }: { text: string; color?: string; glyph?: string }) {
@@ -73,7 +73,7 @@ function Card({ s, i }: { s: Suggestion; i: number }) {
   );
 }
 
-type Load = { kind: "loading" } | { kind: "down" } | { kind: "ok"; items: Suggestion[] };
+type Load = { kind: "loading" } | { kind: "down"; why: string } | { kind: "ok"; items: Suggestion[] };
 const FILTERS: readonly { label: string; layer?: number }[] = [{ label: "All" }, { label: "Layer 2", layer: 2 }, { label: "Layer 3", layer: 3 }];
 
 export function ReviewQueue() {
@@ -85,7 +85,7 @@ export function ReviewQueue() {
     api
       .suggestions({ layer })
       .then((items) => alive && setLoad({ kind: "ok", items }))
-      .catch(() => alive && setLoad({ kind: "down" }));
+      .catch((e: unknown) => alive && setLoad({ kind: "down", why: describeError(e) }));
     return () => {
       alive = false;
     };
@@ -105,7 +105,7 @@ export function ReviewQueue() {
       </header>
       <p className="review__hint">Lowest confidence first. Accept and reject arrive with the review API.</p>
       <div className="queue">
-        {load.kind === "down" && <div className="empty">Can't load suggestions: the gateway is not reachable.</div>}
+        {load.kind === "down" && <div className="empty">{`Can't load suggestions. ${load.why}`}</div>}
         {load.kind === "ok" && load.items.length === 0 && <div className="empty">Nothing waiting for review.</div>}
         {load.kind === "ok" && load.items.map((s, i) => <Card key={s.group_id} s={s} i={i} />)}
       </div>
