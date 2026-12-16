@@ -126,3 +126,111 @@
   border-color: var(--inv-color);
   color: var(--color-text);
 }
+
+/* The rail of pipeline stages, lit as the camera reaches each. */
+.recon-hero .rg-rail {
+  position: absolute;
+  z-index: 2;
+  top: calc(56px + 1.6svh);
+  left: var(--rg-edge);
+  right: var(--rg-edge);
+  display: flex;
+  gap: clamp(10px, 2vw, 32px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 500 11px/1 var(--font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: color-mix(in oklab, var(--color-text) 30%, transparent);
+}
+.recon-hero .rg-rail li {
+  display: flex;
+  gap: 6px;
+  transition: color 0.6s ease;
+}
+.recon-hero .rg-rail small {
+  font-size: inherit;
+  opacity: 0.6;
+}
+.recon-hero .rg-rail li[data-past="true"] {
+  color: var(--color-text-muted);
+}
+.recon-hero .rg-rail li[data-on="true"] {
+  color: var(--color-accent);
+}
+
+/* The agent's investigation, in the middle of the stage. */
+.recon-hero .rg-agent {
+  position: absolute;
+  left: 32%;
+  width: 36%;
+  top: 24%;
+  padding: 20px 22px;
+  border: 1px solid var(--layer-3-agent);
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--color-surface) 94%, transparent);
+  box-shadow: 0 0 60px color-mix(in oklab, var(--layer-3-agent) 18%, transparent);
+  font: 400 clamp(11px, 0.82vw, 13px) / 1.5 var(--font-mono);
+}
+.recon-hero .rg-agent-head {
+  color: var(--color-text-muted);
+  margin-bottom: 14px;
+}
+.recon-hero .rg-agent-head b {
+  color: var(--color-text);
+  font-weight: 500;
+}
+.recon-hero .rg-glyph {
+  color: var(--layer-3-agent);
+}
+.recon-hero .rg-agent ol {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.recon-hero .rg-agent li {
+  display: grid;
+  gap: 2px;
+}
+.recon-hero .rg-tool {
+  color: var(--layer-3-agent);
+}
+.recon-hero .rg-agent-foot {
+  margin: 16px 0 0;
+  color: var(--color-text-muted);
+}
+
+.recon-hero .rg-exposure,
+.recon-hero .rg-handover,
+.recon-hero .rg-grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.recon-hero .rg-exposure {
+  background: var(--color-bg);
+  opacity: 0;
+}
+/* Plain noise, drawn once at the screen's density and laid on normally. */
+.recon-hero .rg-grain {
+  opacity: 0.55;
+  background-repeat: repeat;
+  image-rendering: pixelated;
+}
+/* The foot of the held frame turns into the page below. */
+.recon-hero .rg-handover {
+  top: auto;
+  height: 42%;
+  opacity: 0;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in oklab, var(--color-bg) 0%, transparent) 0%,
+    color-mix(in oklab, var(--color-bg) 18%, transparent) 36%,
+    color-mix(in oklab, var(--color-bg) 52%, transparent) 60%,
+    color-mix(in oklab, var(--color-bg) 88%, transparent) 84%,
+    var(--color-bg) 100%
+  );
+}
