@@ -101,9 +101,28 @@ export function parseSuggestions(v: unknown): Suggestion[] {
   });
 }
 
+/** The gateway answered, but with an error status. */
+export class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    readonly detail: string,
+  ) {
+    super(`HTTP ${status}`);
+  }
+}
+
+/** A one-line description of a failed request, for an empty state. */
+export function describeError(e: unknown): string {
+  if (e instanceof HttpError) {
+    const detail = e.detail.trim().slice(0, 160);
+    return `The gateway answered HTTP ${e.status}${detail ? `: ${detail}.` : "."}`;
+  }
+  return "Can't reach the gateway on 127.0.0.1:8080.";
+}
+
 async function getJson(path: string): Promise<unknown> {
   const res = await fetch(path, { headers: { accept: "application/json" } });
-  if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
+  if (!res.ok) throw new HttpError(res.status, await res.text().catch(() => ""));
   const body: unknown = await res.json();
   return body;
 }
