@@ -443,3 +443,52 @@ function AgentPanel({ p }: { p: MotionValue<number> }) {
     </motion.div>
   );
 }
+
+/** Plain noise, one grain per device pixel, as a data URL for a tile. */
+const grainTile = () => {
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  const side = Math.round(96 * dpr);
+  const c = document.createElement("canvas");
+  c.width = side;
+  c.height = side;
+  const g = c.getContext("2d");
+  if (!g) return null;
+  const image = g.createImageData(side, side);
+  const d = image.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const bright = Math.random() < 0.5;
+    const v = bright ? 255 : 0;
+    d[i] = v;
+    d[i + 1] = v;
+    d[i + 2] = v;
+    d[i + 3] = Math.round(Math.random() * (bright ? 14 : 20));
+  }
+  g.putImageData(image, 0, 0);
+  return { url: c.toDataURL("image/png"), size: side / dpr };
+};
+
+function useSize(ref: RefObject<HTMLElement | null>): Size {
+  const [size, setSize] = useState<Size>({ w: window.innerWidth, h: window.innerHeight });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => {
+      if (e) setSize({ w: e.contentRect.width, h: e.contentRect.height });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
+  return size;
+}
+
+function useNarrow() {
+  const query = "(max-width: 767px)";
+  const [narrow, setNarrow] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const m = window.matchMedia(query);
+    const on = () => setNarrow(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  return narrow;
+}
