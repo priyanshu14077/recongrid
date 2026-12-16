@@ -648,3 +648,223 @@ const LayerStills = () => (
     ))}
   </div>
 );
+
+/* ----------------------------------------------------------------- hero */
+
+export function ReconScrollHero() {
+  const calm = useReducedMotion() ?? false;
+  const narrow = useNarrow();
+  const g = narrow ? NARROW : WIDE;
+  const ringId = useId().replace(/:/g, "");
+  const segment = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const size = useSize(frame);
+  const grain = useRef<HTMLDivElement>(null);
+  const grainAfter = useRef<HTMLDivElement>(null);
+
+  const { scrollYProgress } = useScroll({ target: segment, offset: ["start start", "end end"] });
+  const followed = useSpring(scrollYProgress, { stiffness: 120, damping: 30, mass: 0.5, restDelta: 0.0002 });
+  // Under reduced motion the playhead sits on the held last frame.
+  const held = useMotionValue(1);
+  const p = calm ? held : followed;
+
+  const exposure = useTransform(p, (v) => curve(EXPOSURE, v));
+  const heads = useTransform(p, (v) => ramp(v, 0.18, 0.25));
+  const handover = useTransform(p, (v) => ramp(v, 0.95, 1));
+  const push = useTransform(p, (v) => 1 + 0.02 * ramp(v, 0.94, 1));
+
+  useEffect(() => {
+    const tile = grainTile();
+    if (!tile) return;
+    for (const k of [grain.current, grainAfter.current]) {
+      if (!k) continue;
+      k.style.backgroundImage = `url(${tile.url})`;
+      k.style.backgroundSize = `${tile.size}px ${tile.size}px`;
+    }
+  }, []);
+
+  /* Real anchors that work without script; with script the page glides. */
+  const jump = (e: MouseEvent<HTMLAnchorElement>, id: string) => {
+    const target = document.getElementById(id);
+    if (!target) return;
+    e.preventDefault();
+    target.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+    target.focus({ preventScroll: true });
+  };
+
+  return (
+    <section id="story" tabIndex={-1} className={`recon-hero${calm ? " rg-calm" : ""}`} aria-label="How recongrid reconciles a statement">
+      <div className="rg-segment" ref={segment}>
+        <div className="rg-frame" ref={frame}>
+          <motion.div className="rg-film" style={{ scale: push }} aria-hidden>
+            <div className="rg-gridlines" />
+            <motion.span className="rg-colhead" style={{ left: `${g.bankX}%`, opacity: heads }}>
+              Bank statement
+            </motion.span>
+            <motion.span className="rg-colhead" style={{ left: `${g.invX}%`, opacity: heads }}>
+              Ledger
+            </motion.span>
+            <svg className="rg-links">
+              {LINES.flatMap((l, i) => l.docs.map((doc) => <Link key={`${i}-${doc}`} p={p} g={g} i={i} doc={doc} size={size} />))}
+            </svg>
+            {INVOICES.map((inv, j) => (
+              <InvoiceRow key={inv.id} p={p} j={j} g={g} />
+            ))}
+            {LINES.map((l, i) => (
+              <BankCard key={l.narration} p={p} i={i} g={g} line={l} />
+            ))}
+            <AgentPanel p={p} />
+          </motion.div>
+          <Rail p={p} />
+          <motion.div className="rg-exposure" style={{ opacity: exposure }} aria-hidden />
+          <motion.div className="rg-handover" style={{ opacity: handover }} aria-hidden />
+          <div className="rg-grain" ref={grain} aria-hidden />
+
+          {/* Opening: low on the left, under the scattered lines. */}
+          <div className="rg-part rg-left rg-bottom">
+            <Beat p={p} name="eyebrow" className="rg-static">
+              <span className="rg-small">How it works</span>
+            </Beat>
+            <Beat p={p} name="one" className="rg-static rg-one" rows={["Six bank lines.", "Three layers."]} />
+          </div>
+          <Beat p={p} name="hint" className="rg-right rg-bottom">
+            <span className="rg-hint">
+              <span className="rg-hint-bars" aria-hidden>
+                <i />
+                <i />
+                <i />
+              </span>
+              <span>
+                <small>Watch them reconcile</small>
+                Keep scrolling
+              </span>
+            </span>
+          </Beat>
+
+          <Beat p={p} name="ingest" className="rg-left rg-bottom">
+            <span className="rg-small">
+              <b>01</b> / Ingest
+            </span>
+            <p className="rg-sentence">Names cut short, fees taken off, one payment for three invoices.</p>
+          </Beat>
+
+          <Beat p={p} name="exact" className="rg-left rg-bottom">
+            <span className="rg-small">
+              <b>02</b> / Exact
+            </span>
+            <p className="rg-sentence">
+              Amount, date, name. <em>Proven, so posted.</em>
+            </p>
+          </Beat>
+
+          <Beat p={p} name="fuzzyHead" className="rg-left rg-bottom rg-word-head rg-wk">
+            <span className="rg-small">
+              <b>03</b> / Fuzzy
+            </span>
+          </Beat>
+          <Beat p={p} name="wordName" className="rg-word rg-bottom rg-w1" style={{ left: "26%" }}>
+            <strong>
+              <Row p={p} name="wordName" index={0} text="Name" />
+            </strong>
+            <span className="rg-small">Jaro-Winkler</span>
+          </Beat>
+          <Beat p={p} name="wordFee" className="rg-word rg-bottom rg-w2" style={{ left: "50%" }}>
+            <strong>
+              <Row p={p} name="wordFee" index={0} text="Fee" />
+            </strong>
+            <span className="rg-small">≤ 25.00 tagged</span>
+          </Beat>
+          <Beat p={p} name="wordSum" className="rg-word rg-bottom rg-w3" style={{ left: "70%" }}>
+            <strong>
+              <Row p={p} name="wordSum" index={0} text="Sum" />
+            </strong>
+            <span className="rg-small">Subset of invoices</span>
+          </Beat>
+
+          <Beat p={p} name="agent" className="rg-left rg-bottom">
+            <span className="rg-small">
+              <b>04</b> / Claude
+            </span>
+            <p className="rg-serif rg-light-sentence">
+              <Row p={p} name="agent" index={0} text="Proposes." />
+              <Row p={p} name="agent" index={1} text="Never posts." />
+            </p>
+          </Beat>
+
+          {/* The held frame: low on the right, where the page continues. */}
+          <div className="rg-part rg-right rg-bottom rg-endblock">
+            <div>
+              <Beat p={p} name="endLabel" className="rg-static">
+                <span className="rg-small">
+                  <b>05</b> / Review
+                </span>
+              </Beat>
+              <Beat p={p} name="end" className="rg-static" rows={["A person", "decides."]} />
+              <Beat p={p} name="endText" className="rg-static">
+                <p className="rg-end-text">Every decision kept: layer, rule, inputs, tokens.</p>
+              </Beat>
+            </div>
+            <Beat p={p} name="cta" className="rg-static rg-cta" interactive>
+              <a href={`#${ANCHOR_ENGINE}`} aria-label="Explore the engine" onClick={(e) => jump(e, ANCHOR_ENGINE)}>
+                <svg className="rg-ring" viewBox="0 0 100 100" aria-hidden>
+                  <defs>
+                    <path id={ringId} d="M 50,50 m -39,0 a 39,39 0 1,1 78,0 a 39,39 0 1,1 -78,0" />
+                  </defs>
+                  <text>
+                    <textPath href={`#${ringId}`} textLength={243} lengthAdjust="spacing">
+                      Explore the engine · Explore the engine ·
+                    </textPath>
+                  </text>
+                </svg>
+                <ArrowDownRight className="rg-arrow" size={22} strokeWidth={1.25} aria-hidden />
+              </a>
+            </Beat>
+          </div>
+        </div>
+      </div>
+
+      <div className="rg-after">
+        <div className="rg-grain" ref={grainAfter} aria-hidden />
+        <motion.div
+          className="rg-next"
+          id={ANCHOR_ENGINE}
+          tabIndex={-1}
+          variants={SEQUENCE}
+          initial={calm ? false : "exit"}
+          whileInView="shown"
+          viewport={{ once: true, margin: "0px 0px -12% 0px" }}
+        >
+          <div className="rg-next-head">
+            <motion.span className="rg-small rg-dim" variants={PIECE}>
+              The engine
+            </motion.span>
+            <motion.h2 className="rg-next-sentence" variants={SEQUENCE}>
+              {["Rules first.", "The model only for what is left."].map((z) => (
+                <span className="rg-z" key={z}>
+                  <motion.span className="rg-zi" variants={ROW}>
+                    {z}
+                  </motion.span>
+                </span>
+              ))}
+            </motion.h2>
+            <motion.p className="rg-next-text" variants={PIECE}>
+              Deterministic matchers settle what they can prove. A Claude agent investigates the rest and suggests.
+              Nothing it says is posted until a person agrees.
+            </motion.p>
+          </div>
+          <motion.dl className="rg-facts" variants={SEQUENCE}>
+            {FACTS.map(({ title, value, Icon }) => (
+              <motion.div className="rg-fact" key={title} variants={PIECE}>
+                <Icon size={22} strokeWidth={1.3} aria-hidden />
+                <dt className="rg-small">{title}</dt>
+                <dd>{value}</dd>
+              </motion.div>
+            ))}
+          </motion.dl>
+        </motion.div>
+
+        {calm ? <LayerStills /> : <Layers onJump={jump} />}
+      </div>
+    </section>
+  );
+}
