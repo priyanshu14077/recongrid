@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { animate, motion, useReducedMotion } from "framer-motion";
-import { api, type Stats } from "@/api";
+import { api, describeError, type Stats } from "@/api";
 import { count, layerColor, percent, statusColor } from "@/format";
 
 const POLL_MS = 5000;
@@ -65,7 +65,7 @@ function Empty({ children, command }: { children: string; command?: string }) {
   );
 }
 
-type Load = { kind: "loading" } | { kind: "down" } | { kind: "ok"; stats: Stats; at: Date };
+type Load = { kind: "loading" } | { kind: "down"; why: string } | { kind: "ok"; stats: Stats; at: Date };
 
 export function LiveConsole() {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
@@ -76,8 +76,8 @@ export function LiveConsole() {
       try {
         const stats = await api.stats();
         if (alive) setLoad({ kind: "ok", stats, at: new Date() });
-      } catch {
-        if (alive) setLoad((l) => (l.kind === "ok" ? l : { kind: "down" }));
+      } catch (e) {
+        if (alive) setLoad((l) => (l.kind === "ok" ? l : { kind: "down", why: describeError(e) }));
       }
     };
     void tick();
@@ -117,11 +117,11 @@ export function LiveConsole() {
           {load.kind === "ok"
             ? `updated ${load.at.toLocaleTimeString()}`
             : load.kind === "down"
-              ? "gateway unreachable: start it with make up"
+              ? "no data"
               : "waiting for the gateway"}
         </p>
       </header>
-      {load.kind === "down" && <Empty command="make up">Can't reach the gateway on 127.0.0.1:8080. Start the stack with</Empty>}
+      {load.kind === "down" && <Empty command="make up">{`${load.why} Start the stack with`}</Empty>}
       {s && (
         <>
           <div className="kpis">
