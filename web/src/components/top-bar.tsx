@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "@/api";
+import { Logo } from "@/components/logo";
 
 type Theme = "dark" | "light";
 type Health = "unknown" | "up" | "down";
@@ -31,18 +32,39 @@ function useHealth(): Health {
   return health;
 }
 
+/** Whether the bar is over the opening film, where it goes transparent. */
+function useOverFilm(): boolean {
+  const [over, setOver] = useState(true);
+  useEffect(() => {
+    const film = document.querySelector(".stone-house .sh-segment");
+    if (!film) {
+      setOver(false);
+      return;
+    }
+    const check = () => setOver(film.getBoundingClientRect().bottom > 64);
+    check();
+    window.addEventListener("scroll", check, { passive: true });
+    window.addEventListener("resize", check);
+    return () => {
+      window.removeEventListener("scroll", check);
+      window.removeEventListener("resize", check);
+    };
+  }, []);
+  return over;
+}
+
 export function TopBar() {
   const [theme, toggle] = useTheme();
   const health = useHealth();
+  const over = useOverFilm();
   return (
-    <header className="topbar">
+    <header className="topbar" data-over={over}>
       <a className="skip" href="#console">
         Skip to the live console
       </a>
-      <span className="brand">
-        recon<span className="brand__accent">grid</span>
-      </span>
+      <Logo />
       <nav aria-label="Sections">
+        <a href="#story">How it works</a>
         <a href="#rg-engine">Engine</a>
         <a href="#console">Console</a>
         <a href="#review">Review</a>
