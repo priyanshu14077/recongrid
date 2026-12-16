@@ -4,77 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>recongrid</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@300;400;500;600&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap"
       rel="stylesheet"
     />
   </head>
   <body>
-    <a class="skip" href="#console">Skip to the live console</a>
-    <header class="topbar">
-      <span class="brand">recon<span class="brand__accent">grid</span></span>
-      <nav aria-label="Sections">
-        <a href="#story">How it works</a>
-        <a href="#console">Console</a>
-        <a href="#review">Review</a>
-      </nav>
-      <span class="health" id="health" data-state="unknown" role="status">gateway …</span>
-      <button class="btn btn--ghost" id="theme-toggle" type="button" aria-label="Switch colour theme">Light</button>
-    </header>
-
-    <main>
-      <section class="hero">
-        <p class="eyebrow">Bank ↔ ledger reconciliation</p>
-        <h1 class="hero__title">Every payment, <em>accounted for.</em></h1>
-        <p class="hero__lede">
-          Deterministic rules settle what they can prove. A Claude agent investigates the rest and
-          only <strong>suggests</strong>. A person decides.
-        </p>
-        <p class="hero__scroll" aria-hidden="true">Scroll to watch a statement reconcile ↓</p>
-      </section>
-
-      <section id="story" class="story" aria-label="How a bank statement is reconciled">
-        <div class="story__stage">
-          <ol class="story__lanes" id="lanes"></ol>
-          <div class="story__tokens" id="tokens" aria-hidden="true"></div>
-          <div class="story__caption" id="caption" aria-live="polite"></div>
-          <p class="story__note">Illustrative lines, not your data.</p>
-        </div>
-      </section>
-
-      <section id="console" class="console" aria-labelledby="console-title">
-        <header class="section-head">
-          <h2 id="console-title">Live console</h2>
-          <p class="section-head__meta" id="console-updated">waiting for the gateway</p>
-        </header>
-        <div class="kpis" id="kpis"></div>
-        <div class="panels">
-          <article class="panel">
-            <h3>Bank lines by status</h3>
-            <div id="by-status" class="bars"></div>
-          </article>
-          <article class="panel">
-            <h3>Match groups by layer</h3>
-            <div id="by-layer" class="bars"></div>
-          </article>
-        </div>
-      </section>
-
-      <section id="review" class="review" aria-labelledby="review-title">
-        <header class="section-head">
-          <h2 id="review-title">Review queue</h2>
-          <div class="filters" role="group" aria-label="Filter by layer" id="layer-filter">
-            <button class="chip-btn" type="button" data-layer="" aria-pressed="true">All</button>
-            <button class="chip-btn" type="button" data-layer="2" aria-pressed="false">Layer 2</button>
-            <button class="chip-btn" type="button" data-layer="3" aria-pressed="false">Layer 3</button>
-          </div>
-        </header>
-        <p class="review__hint">Lowest confidence first. Accept and reject arrive with the review API.</p>
-        <div id="queue" class="queue"></div>
-      </section>
-    </main>
-    <script type="module" src="/src/main.ts"></script>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

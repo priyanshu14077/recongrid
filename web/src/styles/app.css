@@ -58,8 +58,10 @@ a {
 
 /* top bar */
 .topbar {
-  position: sticky;
+  position: fixed;
   top: 0;
+  left: 0;
+  right: 0;
   z-index: 10;
   display: flex;
   align-items: center;
@@ -69,9 +71,61 @@ a {
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--color-border);
 }
+/* Over the opening film the bar is see-through, with a soft shade so its
+   light text holds on a bright sky; after the film it is solid. */
+.topbar {
+  transition: background-color 0.4s ease, border-color 0.4s ease;
+}
+.topbar[data-over="true"] {
+  background: none;
+  backdrop-filter: none;
+  border-bottom: 0;
+  padding-bottom: calc(var(--space-3) + 1px);
+  color: #f5efe6;
+  text-shadow: 0 1px 12px rgb(0 0 0 / 0.35);
+}
+/* The shade runs well below the bar and fades out, so it has no edge. */
+.topbar[data-over="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 140px;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    rgb(0 0 0 / 0.55) 0%,
+    rgb(0 0 0 / 0.3) 40%,
+    rgb(0 0 0 / 0.1) 75%,
+    rgb(0 0 0 / 0) 100%
+  );
+}
+.topbar[data-over="true"] nav a,
+.topbar[data-over="true"] .health {
+  color: rgb(245 239 230 / 0.82);
+}
+.topbar[data-over="true"] .btn {
+  color: #f5efe6;
+  border-color: rgb(245 239 230 / 0.35);
+}
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  text-decoration: none;
+}
+.logo-mark {
+  width: 26px;
+  height: 26px;
+  color: currentColor;
+}
+.console,
+.review {
+  scroll-margin-top: 64px;
+}
 .brand {
-  font: 800 1.15rem var(--font-display);
-  letter-spacing: -0.02em;
+  font: 400 1.45rem var(--font-display);
+  letter-spacing: -0.01em;
 }
 .brand__accent {
   color: var(--color-accent);
@@ -133,149 +187,6 @@ a {
   border-color: var(--state-rejected);
 }
 
-/* hero */
-.hero {
-  min-height: 88vh;
-  display: grid;
-  align-content: center;
-  padding: var(--space-20) var(--space-6);
-  max-width: 1100px;
-  margin: 0 auto;
-}
-.eyebrow {
-  font: 500 var(--text-label) var(--font-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
-  color: var(--color-accent);
-}
-.hero__title {
-  font: 800 var(--text-display) / 0.95 var(--font-display);
-  letter-spacing: -0.035em;
-  margin: var(--space-4) 0;
-}
-.hero__title em {
-  font-style: normal;
-  color: var(--color-accent);
-}
-.hero__lede {
-  max-width: 38rem;
-  font-size: 1.2rem;
-  color: var(--color-text-muted);
-}
-.hero__scroll {
-  margin-top: var(--space-12);
-  font: 500 var(--text-small) var(--font-mono);
-  color: var(--color-text-muted);
-}
-
-/* scroll story */
-.story {
-  position: relative;
-}
-.story__stage {
-  position: relative;
-  height: 100vh;
-  padding: var(--space-12) var(--space-6) var(--space-6);
-  display: grid;
-  grid-template-rows: 1fr auto auto;
-  max-width: 1280px;
-  margin: 0 auto;
-}
-.story__lanes {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: var(--space-2);
-}
-.lane {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: color-mix(in oklab, var(--color-surface) 70%, transparent);
-  padding: var(--space-3);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  transition: border-color var(--dur-base), box-shadow var(--dur-base);
-}
-.lane[data-active="true"] {
-  border-color: var(--lane-color, var(--color-accent));
-  box-shadow: 0 0 0 1px var(--lane-color, var(--color-accent)),
-    0 0 32px color-mix(in oklab, var(--lane-color, var(--color-accent)) 30%, transparent);
-}
-.lane__step {
-  font: 500 var(--text-label) var(--font-mono);
-  color: var(--color-text-muted);
-}
-.lane__name {
-  font: 700 var(--text-small) var(--font-display);
-  color: var(--lane-color, var(--color-text));
-}
-.story__tokens {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.token {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 13rem;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--color-border);
-  background: var(--color-surface-raised);
-  font: 400 var(--text-label) / 1.4 var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  will-change: transform;
-}
-.token__narr {
-  display: block;
-  color: var(--color-text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.token__amt {
-  color: var(--color-text-muted);
-}
-.token__tag {
-  float: right;
-  font-weight: 500;
-  color: var(--token-color, var(--color-text-muted));
-}
-.story__caption {
-  min-height: 7rem;
-  max-width: 44rem;
-}
-.story__caption h3 {
-  font: 700 var(--text-h2) / 1.1 var(--font-display);
-  margin: 0 0 var(--space-2);
-  letter-spacing: -0.02em;
-}
-.story__caption p {
-  margin: 0;
-  color: var(--color-text-muted);
-}
-.story__note {
-  font: 400 var(--text-label) var(--font-mono);
-  color: var(--color-text-muted);
-}
-
-/* static fallback when motion is reduced */
-.story--static .story__stage {
-  height: auto;
-}
-.story--static .story__tokens {
-  display: none;
-}
-.story-steps {
-  display: grid;
-  gap: var(--space-4);
-  margin-top: var(--space-6);
-}
-
 /* sections */
 .console,
 .review {
@@ -294,8 +205,8 @@ a {
   margin-bottom: var(--space-6);
 }
 .section-head h2 {
-  font: 800 var(--text-h2) var(--font-display);
-  letter-spacing: -0.02em;
+  font: 400 var(--text-h2) var(--font-display);
+  letter-spacing: -0.012em;
   margin: 0;
 }
 .section-head__meta {
@@ -503,9 +414,6 @@ a {
 }
 
 @media (max-width: 800px) {
-  .story__lanes {
-    grid-template-columns: repeat(4, 1fr);
-  }
   .card {
     grid-template-columns: 1fr;
   }

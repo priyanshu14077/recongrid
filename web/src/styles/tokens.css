@@ -42,8 +42,8 @@
   --diff-partial: var(--signal-500);
 
   /* type */
-  --font-display: "Syne", system-ui, sans-serif;
-  --font-ui: "Inter Tight", system-ui, sans-serif;
+  --font-display: "Instrument Serif", Georgia, serif;
+  --font-ui: "Albert Sans", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
   --text-display: clamp(2.75rem, 7vw, 6rem);
   --text-h2: clamp(1.75rem, 3vw, 2.5rem);
@@ -67,7 +67,8 @@
   --glow-accent: 0 0 0 1px color-mix(in oklab, var(--color-accent) 40%, transparent),
     0 0 24px color-mix(in oklab, var(--color-accent) 25%, transparent);
 
-  /* motion (GSAP reads the easing names from main.ts) */
+  /* motion */
+  --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
   --dur-fast: 150ms;
   --dur-base: 250ms;
 }
